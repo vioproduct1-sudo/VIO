@@ -8,7 +8,7 @@ export function previewTestPage(base,version,encode){
  page.overlay.items[0].image=encode(channelSkin([channel],{last:channel.id,large:true,fallback:false}).replace('Сервер подключён','Тест без ключа'));
  const item=page.pages[0].items.find(i=>i.id==='ch_'+channel.id);
  const returnToTest='content:request:interaction:previewTest@'+base+'/interaction.html?v='+version;
- item.action='video:plugin:'+base+'/player.html?id='+channel.id+'&skin=1&v='+version;
+ item.action='video:plugin:'+base+'/player.html?id='+channel.id+'&skin=2&v='+version;
  delete item.selection;
  item.properties={...item.properties,'control:action':returnToTest,'trigger:back':returnToTest,'button:content:icon':'list','button:content:action':returnToTest,'button:content:focus':'true'};
  const back=page.pages[0].items.find(i=>i.id==='all');back.focus=false;back.action='content:request:interaction:home';delete back.selection;
