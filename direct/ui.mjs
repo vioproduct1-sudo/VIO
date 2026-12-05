@@ -2,12 +2,13 @@ import {skinBackdrop} from '../server/msx-background.mjs';
 export const compactBox=([x,y,w,h])=>[80+(x-48)*1120/1184,230+(y-245)*0.85,w*1120/1184,h*0.85];
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 
-export function screenImage({title,description='',value=null,message='',buttons=[],focus='',layer='all',fontScale=1},encode){
+export function screenImage({title,description='',value=null,message='',buttons=[],focus='',layer='all',fontScale=1,art=''},encode){
  const rect=(x,y,w,h,fill,stroke='#24394b')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}" stroke="${stroke}"/>`;
  const text=(x,y,t,size=24,color='#edf7fb',weight='normal')=>`<text x="${x}" y="${y}" font-size="${size>=18?Number((size*fontScale).toFixed(1)):size}" fill="${color}" font-weight="${weight}">${esc(t)}</text>`;
  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0a1019"/><stop offset="1" stop-color="#142536"/></linearGradient></defs><g font-family="Arial,sans-serif">';
  if(layer==='all')svg+='<rect width="1280" height="720" fill="url(#bg)"/>';
  if(layer==='all')svg+=rect(80,34,38,38,'#79ebce','#79ebce')+text(90,63,'V',28,'#09241f','bold')+text(132,63,'VIO',30,'#edf7fb','bold')+text(240,63,title,34)+(String(description).match(/.{1,72}(?:\s|$)|.{1,72}/gu)||[]).slice(0,2).map((line,i)=>text(80,100+i*27,line.trim(),22,'#a8bed0')).join('');
+ if(art&&layer==='all')svg+=art;
  if(value!==null&&layer!=='focus'){svg+=rect(80,136,1120,84,'#0a1724');const long=String(value).length>68,lines=String(value||'Ключ не задан').match(long?/.{1,96}/gu:/.{1,68}/gu)||[''];lines.slice(0,3).forEach((line,i)=>{svg+=text(96,160+i*24,line,long?16:24,'#79ebce');});}
  if(message&&layer!=='focus')svg+='<rect x="70" y="626" width="1140" height="72" fill="#142536"/>'+(String(message).match(/.{1,76}(?:\s|$)|.{1,76}/gu)||[]).slice(0,2).map((line,i)=>text(80,653+i*26,line.trim(),21,'#a8bed0')).join('');
  for(const button of buttons){const [x,y,w,h]=compactBox(button.box),active=button.id===focus;if(layer==='field'||layer==='focus'&&!active)continue;svg+=rect(x,y,w,h,active?'#79ebce':'#101b29',active?'#79ebce':'#2a4154')+text(x+w/2,y+h/2+7,button.label,button.small?22:32,active?'#09241f':'#edf7fb',active?'bold':'normal').replace('<text ','<text text-anchor="middle" ');}

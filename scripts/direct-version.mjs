@@ -1,1 +1,1 @@
-export const directVersion='1.7.1';
+export const directVersion='1.8.0';

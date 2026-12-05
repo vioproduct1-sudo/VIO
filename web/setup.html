@@ -1,0 +1,28 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>VIO — настройка телевизора</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0a1019;color:#edf7fb;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}h1{font-size:22px;font-weight:600;margin:4px 0 4px}.logo{display:inline-block;background:#79ebce;color:#09241f;font-weight:700;border-radius:8px;padding:0 9px;margin-right:8px}
+p.lead{color:#a8bed0;margin:0 0 20px}section{background:#101b29;border:1px solid #24394b;border-radius:14px;padding:16px;margin:0 0 14px}h2{font-size:17px;font-weight:600;margin:0 0 10px}
+label{display:block;font-size:14px;color:#a8bed0;margin:12px 0 6px}input[type=text],textarea{width:100%;background:#0a1724;color:#edf7fb;border:1px solid #2a4154;border-radius:10px;padding:12px;font:inherit}textarea{min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+input[type=file]{width:100%;color:#a8bed0}.hint{font-size:13px;color:#8aa0b4;margin-top:6px}.ok{color:#79ebce}.err{color:#ff9d9d}
+button{width:100%;background:#79ebce;color:#09241f;border:0;border-radius:12px;padding:15px;font-family:inherit;font-weight:600;font-size:17px;line-height:1;margin-top:6px}button:disabled{opacity:.5}
+#status{margin-top:14px;min-height:24px}.big{font-size:18px}
+</style></head><body><main>
+<h1><span class="logo">V</span>Настройка телевизора</h1>
+<p class="lead" id="lead">Данные шифруются на телефоне и попадают только на ваш телевизор.</p>
+<div id="noCode" hidden><section><h2>Нужен QR-код с телевизора</h2><p>На телевизоре откройте VIO → Настройки → Администратор → «Настроить с телефона» и отсканируйте QR-код камерой телефона.</p></section></div>
+<form id="form" hidden autocomplete="off">
+<section><h2>1. Плейлист iEdem</h2>
+<label for="file">Файл плейлиста (.m3u)</label><input id="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain">
+<label for="paste">или вставьте текст плейлиста</label><textarea id="paste" spellcheck="false" placeholder="#EXTM3U&#10;#EXTINF:0,Канал&#10;http://сервер/iptv/ключ/123/index.m3u8"></textarea>
+<div class="hint" id="parsed">Можно пропустить: тогда останется список каналов VIO по умолчанию.</div></section>
+<section><h2>2. Доступ</h2>
+<label for="key">Ключ доступа iEdem</label><input id="key" type="text" inputmode="text" autocapitalize="off" spellcheck="false" placeholder="берётся из плейлиста">
+<label for="server">Сервер</label><input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="например abc123.example.com">
+<div class="hint">Если загрузили плейлист, ключ и сервер заполнятся сами.</div></section>
+<section><h2>3. Медиатека (необязательно)</h2>
+<label for="portal">Адрес личного портала медиатеки</label><input id="portal" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://…">
+<div class="hint">Используется в приложении VIO для Android TV.</div></section>
+<button id="send" type="submit">Отправить на телевизор</button>
+<div id="status" role="status"></div>
+</form></main><script src="./setup.js"></script></body></html>
