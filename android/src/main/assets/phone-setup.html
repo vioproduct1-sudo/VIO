@@ -1,0 +1,46 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>VIO — настройка телевизора</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0a1019;color:#edf7fb;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}h1{font-size:22px;font-weight:600;margin:4px 0}.logo{display:inline-block;background:#79ebce;color:#09241f;font-weight:700;border-radius:8px;padding:0 9px;margin-right:8px}
+p.lead{color:#a8bed0;margin:0 0 20px}section{background:#101b29;border:1px solid #24394b;border-radius:14px;padding:16px;margin:0 0 14px}h2{font-size:17px;font-weight:600;margin:0 0 10px}
+label{display:block;font-size:14px;color:#a8bed0;margin:12px 0 6px}input[type=text],textarea{width:100%;background:#0a1724;color:#edf7fb;border:1px solid #2a4154;border-radius:10px;padding:12px;font:inherit}textarea{min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+input[type=file]{width:100%;color:#a8bed0}.hint{font-size:13px;color:#8aa0b4;margin-top:6px}.ok{color:#79ebce}.err{color:#ff9d9d}
+button{width:100%;background:#79ebce;color:#09241f;border:0;border-radius:12px;padding:15px;font-family:inherit;font-weight:600;font-size:17px;margin-top:6px}button:disabled{opacity:.5}#status{margin-top:14px;min-height:24px}
+</style></head><body><main>
+<h1><span class="logo">V</span>Настройка телевизора</h1>
+<p class="lead">Данные идут прямо на телевизор по вашей домашней сети.</p>
+<form id="form" autocomplete="off">
+<section><h2>1. Плейлист iEdem</h2>
+<label for="file">Файл плейлиста (.m3u)</label><input id="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain">
+<label for="paste">или вставьте текст плейлиста</label><textarea id="paste" spellcheck="false" placeholder="#EXTM3U&#10;#EXTINF:0,Канал&#10;http://сервер/iptv/ключ/123/index.m3u8"></textarea>
+<div class="hint" id="parsed">Можно пропустить: тогда останется список каналов VIO по умолчанию.</div></section>
+<section><h2>2. Доступ</h2>
+<label for="key">Ключ доступа iEdem</label><input id="key" type="text" autocapitalize="off" spellcheck="false" placeholder="берётся из плейлиста">
+<label for="server">Сервер</label><input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="например abc123.example.com"></section>
+<section><h2>3. Медиатека (необязательно)</h2>
+<label for="portal">Персональная ссылка медиатеки из кабинета</label><input id="portal" type="text" autocapitalize="off" spellcheck="false" placeholder="portal::[key:ВАШ_КЛЮЧ]http://адрес/api/v1/"></section>
+<button id="send" type="submit">Отправить на телевизор</button><div id="status" role="status"></div>
+</form></main>
+<script>
+(function(){
+var token=new URLSearchParams(location.search).get('t')||'';history.replaceState(null,'','/');
+var $=function(id){return document.getElementById(id);},playlist=null;
+function hash(s){var h1=0x811c9dc5,h2=0x9747b28c;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);h1=Math.imul(h1^c,0x01000193);h2=Math.imul(h2^c,0x5bd1e995);h2^=h2>>>15;}return((h1>>>0).toString(16).padStart(8,'0')+(h2>>>0).toString(16).padStart(8,'0'));}
+function parse(text){var src=String(text||'').replace(/^﻿/,'');if(src.trimStart().indexOf('#EXTM3U')!==0)throw Error('Это не плейлист M3U: нет строки #EXTM3U в начале');var rows=[],meta=null;
+ src.split(/\r?\n/).forEach(function(raw){var line=raw.trim();if(line.indexOf('#EXTINF:')===0){var comma=-1,q=false;for(var i=0;i<line.length;i++){if(line[i]==='"')q=!q;if(line[i]===','&&!q){comma=i;break;}}var attrs={};(line.slice(0,comma<0?undefined:comma).match(/[\w-]+="[^"]*"/g)||[]).forEach(function(a){var j=a.indexOf('=');attrs[a.slice(0,j)]=a.slice(j+2,-1);});meta={name:(comma<0?'':line.slice(comma+1).trim())||'Канал',category:attrs['group-title']||'',epgId:attrs['tvg-id']||''};}
+  else if(meta&&line.indexOf('#EXTGRP:')===0)meta.category=line.slice(8).trim();else if(meta&&line&&line[0]!=='#'){meta.url=line;rows.push(meta);meta=null;}});
+ var host='',key='',skipped=0,channels=[],seen={};
+ rows.forEach(function(r){var u;try{u=new URL(r.url);}catch(e){skipped++;return;}var m=u.pathname.match(/^\/iptv\/([A-Za-z0-9_-]{8,256})\/(.+)$/);if(!/^https?:$/.test(u.protocol)||!m||u.search){skipped++;return;}var h=u.host.toLowerCase();if(!host){host=h;key=m[1];}if(h!==host||m[1]!==key){skipped++;return;}
+  var id=hash(r.epgId?'epg:'+r.epgId:'path:'+m[2]),n=seen[id]||0;seen[id]=n+1;if(n)id=id.slice(0,13)+String(n).padStart(3,'0');channels.push([id,r.name,r.category||'Общие',r.epgId,m[2]]);});
+ if(!channels.length)throw Error('В плейлисте не найдено каналов iEdem вида http://сервер/iptv/ключ/…');return{host:host,key:key,channels:channels,skipped:skipped};}
+function show(text){var out=$('parsed');if(!text.trim()){playlist=null;out.className='hint';out.textContent='Можно пропустить: тогда останется список каналов VIO по умолчанию.';return;}
+ try{playlist=parse(text);out.className='hint ok';out.textContent='Найдено каналов: '+playlist.channels.length+(playlist.skipped?' (пропущено строк: '+playlist.skipped+')':'')+' · сервер '+playlist.host;if(!$('key').value)$('key').value=playlist.key;if(!$('server').value)$('server').value=playlist.host;}catch(e){playlist=null;out.className='hint err';out.textContent=e.message;}}
+function status(t,c){var s=$('status');s.textContent=t;s.className=c||'';}
+$('file').addEventListener('change',function(){var f=$('file').files[0];if(!f)return;if(f.size>8*1024*1024){status('Файл слишком большой','err');return;}var r=new FileReader();r.onload=function(){$('paste').value='';show(String(r.result));};r.readAsText(f);});
+$('paste').addEventListener('input',function(){show($('paste').value);});
+$('form').addEventListener('submit',function(ev){ev.preventDefault();var btn=$('send');btn.disabled=true;status('Отправляю…');
+ var body={kind:'vio-setup',v:1,key:$('key').value.trim(),server:$('server').value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,''),portal:$('portal').value.trim()};if(playlist)body.channels=playlist.channels;
+ fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json','X-VIO-Token':token},body:JSON.stringify(body)}).then(function(r){return r.json().catch(function(){return{ok:false,error:'Телевизор ответил ошибкой '+r.status};});})
+ .then(function(d){if(d.ok){status(d.message+' Посмотрите на телевизор.','ok');}else status(d.error||'Не удалось','err');}).catch(function(){status('Нет связи с телевизором. Экран настройки на ТВ должен быть открыт, телефон — в той же Wi-Fi.','err');}).then(function(){btn.disabled=false;});});
+})();
+</script></body></html>

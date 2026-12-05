@@ -36,6 +36,7 @@ class ConnectionActivity:Activity(){
  private fun showSettings(){if(!verified)return;val box=box().apply{setBackgroundColor(0xff0a1019.toInt())}
   fun title(value:String){box.addView(TextView(this).apply{text=value;textSize=23f;setTextColor(Color.WHITE);setPadding(0,16,0,8)})}
   title("Подключение VIO · только на этом устройстве")
+  box.addView(Button(this).apply{text="Настроить с телефона по Wi-Fi";textSize=24f;setOnClickListener{startActivity(android.content.Intent(this@ConnectionActivity,PhoneSetupActivity::class.java));finish()}})
   val direct=CheckBox(this).apply{text="Каналы напрямую по ключу iEdem (без NAS)";textSize=22f;setTextColor(Color.WHITE);isChecked=prefs.getBoolean("directMode",prefs.getString("server","").isNullOrEmpty())};box.addView(direct)
   title("Ключ телеканалов iEdem")
   val key=EditText(this).apply{setSingleLine(true);textSize=23f;setTextColor(Color.WHITE);setText(prefs.getString("iedemKey",""));inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS};box.addView(key)
