@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.*
 import androidx.core.content.FileProvider
-import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -31,9 +30,9 @@ class UpdateActivity:Activity(){
   automatic=intent.getBooleanExtra("automatic",false)
   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(48,32,48,32);setBackgroundColor(0xff0a1019.toInt())}
   fun label(value:String,size:Float)=TextView(this).apply{text=value;textSize=size;setTextColor(-1);box.addView(this)}
-  label("Обновление VIO",30f)
+  label(if(automatic)"Доступно обновление VIO" else "Обновление VIO",30f)
   label("Версия ${BuildConfig.VERSION_NAME}. Настройки сохраняются при обновлении. Android попросит подтвердить установку.",21f)
-  val auto=CheckBox(this).apply{text="Разрешить проверку и скачивание обновлений при запуске";textSize=22f;setTextColor(-1);isChecked=prefs.getBoolean("autoUpdate",false);setOnCheckedChangeListener{_,value->prefs.edit().putBoolean("autoUpdate",value).apply()}}
+  val auto=CheckBox(this).apply{text="Проверять обновления автоматически (при запуске и каждые 6 часов)";textSize=22f;setTextColor(-1);isChecked=prefs.getBoolean("autoUpdate",true);setOnCheckedChangeListener{_,value->prefs.edit().putBoolean("autoUpdate",value).apply()}}
   box.addView(auto)
   status=label("Обновления загружаются только из GitHub VIO.",22f)
   checkButton=Button(this).apply{text="Проверить обновление";textSize=24f;setOnClickListener{checkUpdate()}};box.addView(checkButton)
@@ -47,17 +46,12 @@ class UpdateActivity:Activity(){
   c.connectTimeout=15000;c.readTimeout=30000;c.setRequestProperty("User-Agent","VIO-Android/${BuildConfig.VERSION_NAME}")
   return c
  }
- private fun json(value:String):JSONObject{val c=connection(value);try{check(c.responseCode==200){"HTTP ${c.responseCode}"};val bytes=java.io.ByteArrayOutputStream();c.inputStream.use{input->val buffer=ByteArray(8192);while(true){val n=input.read(buffer);if(n<0)break;check(bytes.size()+n<=1024*1024);bytes.write(buffer,0,n)}};return JSONObject(bytes.toString("UTF-8"))}finally{c.disconnect()}}
  private fun checkUpdate(){if(busy)return;busy=true;checkButton.isEnabled=false;status.text="Проверяем GitHub…"
   worker.execute{try{
-   val release=json(UpdatePolicy.LATEST);check(!release.optBoolean("draft")&&!release.optBoolean("prerelease"))
-   check(release.getString("tag_name").startsWith("android-v"))
-   val assets=release.getJSONArray("assets")
-   fun asset(name:String):String{for(i in 0 until assets.length()){val a=assets.getJSONObject(i);if(a.getString("name")==name)return a.getString("browser_download_url").also{check(UpdatePolicy.allowedAsset(it))}};error("Нет файла обновления")}
-   val metadata=json(asset("android-update.json"));val code=metadata.getLong("versionCode")
-   if(code<=BuildConfig.VERSION_CODE){ui{busy=false;checkButton.isEnabled=true;status.text="Установлена актуальная версия";if(automatic)finish()};return@execute}
-   val apkUrl=asset("VIO-TV.apk");val hash=metadata.getString("sha256");check(UpdatePolicy.validHash(hash));check(metadata.getString("applicationId")==packageName)
-   ui{busy=false;checkButton.isEnabled=true;if(automatic)download(apkUrl,hash,code) else AlertDialog.Builder(this).setTitle("Доступна VIO ${metadata.getString("versionName")}").setMessage("Скачать обновление и открыть установку? Ваши настройки сохранятся.").setPositiveButton("Обновить"){_,_->download(apkUrl,hash,code)}.setNegativeButton("Позже"){_,_->if(automatic)finish()}.show()}
+   prefs.edit().putLong("lastUpdateCheck",System.currentTimeMillis()).apply()
+   val u=UpdateFeed.newer(BuildConfig.VERSION_CODE.toLong(),packageName,"VIO-Android/${BuildConfig.VERSION_NAME}")
+   if(u==null){ui{busy=false;checkButton.isEnabled=true;status.text="Установлена актуальная версия";if(automatic)finish()};return@execute}
+   ui{busy=false;checkButton.isEnabled=true;if(automatic)download(u.apkUrl,u.sha256,u.versionCode) else AlertDialog.Builder(this).setTitle("Доступна VIO ${u.versionName}").setMessage("Скачать обновление и открыть установку? Ваши настройки сохранятся.").setPositiveButton("Обновить"){_,_->download(u.apkUrl,u.sha256,u.versionCode)}.setNegativeButton("Позже"){_,_->if(automatic)finish()}.show()}
   }catch(_:Exception){ui{busy=false;checkButton.isEnabled=true;status.text="Не удалось проверить обновление. Проверьте интернет или повторите позже."}}
   }
  }

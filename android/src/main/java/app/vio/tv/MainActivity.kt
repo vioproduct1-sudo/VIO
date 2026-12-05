@@ -55,7 +55,14 @@ class MainActivity : Activity() {
  private val mint=0xff79ebce.toInt()
  private val favorites get()=prefs.getStringSet("favorites",emptySet())!!.toMutableSet()
  private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
- override fun onCreate(state:Bundle?) {super.onCreate(state);volumeControlStream=android.media.AudioManager.STREAM_MUSIC;window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;sourceRevision=prefs.getInt("sourceRevision",0);build();load();if(prefs.getBoolean("autoUpdate",false))startActivity(Intent(this,UpdateActivity::class.java).putExtra("automatic",true))}
+ override fun onCreate(state:Bundle?) {super.onCreate(state);volumeControlStream=android.media.AudioManager.STREAM_MUSIC;window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;sourceRevision=prefs.getInt("sourceRevision",0);build();load();checkForUpdate();window.decorView.postDelayed(updateTicker,60*60*1000L)}
+ private val updateTicker=object:Runnable{override fun run(){if(destroyed)return;checkForUpdate();window.decorView.postDelayed(this,60*60*1000L)}}
+ // Background check: GitHub is asked at most every 6 hours; the update screen opens only when a newer
+ // signed release exists and never over fullscreen video (it waits for the channel list).
+ @Volatile private var updateReady=false
+ private fun checkForUpdate(){if(!prefs.getBoolean("autoUpdate",true))return;if(updateReady){offerUpdate();return};val now=System.currentTimeMillis();if(!UpdateFeed.due(now,prefs.getLong("lastUpdateCheck",0)))return;prefs.edit().putLong("lastUpdateCheck",now).apply()
+  worker.execute{try{val u=UpdateFeed.newer(BuildConfig.VERSION_CODE.toLong(),packageName,"VIO-Android/${BuildConfig.VERSION_NAME}");if(u!=null)runOnUiThread{if(!destroyed){updateReady=true;offerUpdate()}}}catch(_:Exception){}}}
+ private fun offerUpdate(){if(full||destroyed||isFinishing)return;updateReady=false;startActivity(Intent(this,UpdateActivity::class.java).putExtra("automatic",true))}
  private fun column()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
  private fun text(value:String,size:Float,color:Int=Color.WHITE)=TextView(this).apply{text=value;textSize=size;setTextColor(color)}
  private fun shape(color:Int,stroke:Int=0)=GradientDrawable().apply{setColor(color);cornerRadius=dp(9).toFloat();if(stroke!=0)setStroke(dp(3),stroke)}
@@ -120,7 +127,7 @@ class MainActivity : Activity() {
  private fun initPlayer(){if(player!=null)return;player=ExoPlayer.Builder(this).build().also{p->video.player=p;p.addListener(object:Player.Listener{override fun onPlayerError(error:PlaybackException){status.text="Поток не открылся ("+error.errorCodeName+"). Проверьте ключ и подписку; повторно выберите канал."}})};applyTracks()}
  private fun applyTracks(){player?.let{p->p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().setPreferredAudioLanguage(prefs.getString("audio","ru")).setMaxVideoSize(if(prefs.getBoolean("hd",false))1280 else Int.MAX_VALUE,if(prefs.getBoolean("hd",false))720 else Int.MAX_VALUE).setTrackTypeDisabled(C.TRACK_TYPE_TEXT,!prefs.getBoolean("subtitles",false)).build()};video.resizeMode=if(prefs.getBoolean("fill",false))androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT}
  private fun play(c:Channel){current=c;prefs.edit().putString("last",c.id).apply();title.text=c.name;programme.text=c.now.ifEmpty{"Телепрограмма не найдена"}+(if(c.next.isNotEmpty())"\nДалее: "+c.next else "");status.text="OK на выбранном канале — весь экран";initPlayer();player?.setMediaItem(MediaItem.fromUri(c.url));player?.prepare();player?.playWhenReady=true;star.text=if(favorites.contains(c.id))"★ В избранном" else "☆ Избранное"}
- private fun setFull(value:Boolean){if(current==null)return;full=value;header.visibility=if(value)View.GONE else View.VISIBLE;navScroll.visibility=if(value)View.GONE else View.VISIBLE;menu.visibility=if(value)View.GONE else View.VISIBLE;details.visibility=if(value)View.GONE else View.VISIBLE;watch.setPadding(if(value)0 else dp(24),if(value)0 else dp(12),0,0);if(value)video.requestFocus() else list.requestFocus()}
+ private fun setFull(value:Boolean){if(current==null)return;full=value;if(!value&&updateReady)window.decorView.post{offerUpdate()};header.visibility=if(value)View.GONE else View.VISIBLE;navScroll.visibility=if(value)View.GONE else View.VISIBLE;menu.visibility=if(value)View.GONE else View.VISIBLE;details.visibility=if(value)View.GONE else View.VISIBLE;watch.setPadding(if(value)0 else dp(24),if(value)0 else dp(12),0,0);if(value)video.requestFocus() else list.requestFocus()}
  @Deprecated("TV back navigation") override fun onBackPressed(){if(full)setFull(false) else AlertDialog.Builder(this).setTitle("Закрыть VIO?").setPositiveButton("Закрыть"){_,_->finish()}.setNegativeButton("Остаться",null).show()}
  private var consumedKey=KeyEvent.KEYCODE_UNKNOWN
  override fun dispatchKeyEvent(event:KeyEvent):Boolean {
@@ -166,8 +173,8 @@ class MainActivity : Activity() {
   val scroll=ScrollView(this);scroll.addView(box);val dialog=AlertDialog.Builder(this).setTitle("Настройки VIO").setView(scroll).setPositiveButton("Сохранить",null).setNegativeButton("Закрыть",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{val u=Uri.parse(server.text.toString().trim());if(!prefs.getBoolean("directMode",prefs.getString("server","").isNullOrEmpty())&&(u.scheme !in listOf("http","https")||u.host.isNullOrEmpty()||u.userInfo!=null)){server.error="Укажите HTTP(S)-адрес сервера VIO"}else{prefs.edit().putString("server",server.text.toString().trim().trimEnd('/')).apply();applyTracks();render();load();dialog.dismiss()}}};dialog.show()
  }
- override fun onResume(){super.onResume();consumedKey=KeyEvent.KEYCODE_UNKNOWN;val revision=prefs.getInt("sourceRevision",0);if(revision!=sourceRevision){sourceRevision=revision;generation++;loading=false;current=null;channels=emptyList();player?.stop();load()}}
+ override fun onResume(){super.onResume();consumedKey=KeyEvent.KEYCODE_UNKNOWN;checkForUpdate();val revision=prefs.getInt("sourceRevision",0);if(revision!=sourceRevision){sourceRevision=revision;generation++;loading=false;current=null;channels=emptyList();player?.stop();load()}}
  override fun onStop(){super.onStop();player?.release();player=null;video.player=null}
  override fun onStart(){super.onStart();current?.let{play(it)}}
- override fun onDestroy(){destroyed=true;generation++;worker.shutdownNow();player?.release();super.onDestroy()}
+ override fun onDestroy(){destroyed=true;window.decorView.removeCallbacks(updateTicker);generation++;worker.shutdownNow();player?.release();super.onDestroy()}
 }
