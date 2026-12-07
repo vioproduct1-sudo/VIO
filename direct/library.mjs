@@ -5,7 +5,8 @@ const LAST_PREF='vio.direct.library.last';
 const PROGRESS_PREF='vio.direct.library.progress';
 const types=new Set(['category','multistream','stream','next','back']);
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));
-const wrap=(value,width)=>String(value??'').trim().match(new RegExp('.{1,'+width+'}(?:\\s|$)|.{1,'+width+'}','gu'))||[];
+const wrapFlags=(()=>{try{new RegExp('', 'u');return 'gu';}catch{return 'g';}})();
+const wrap=(value,width)=>String(value??'').trim().match(new RegExp('.{1,'+width+'}(?:\\s|$)|.{1,'+width+'}',wrapFlags))||[];
 
 export function parsePortal(value){
  const match=/^portal::\[key:([^\[\]\s<>"\\]{1,1024})](https?:\/\/[^\s<>"\\]+)$/i.exec(String(value??'').trim());
