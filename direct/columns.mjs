@@ -12,7 +12,15 @@ const open='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1152" v
 const clips=`<clipPath id="colCats"><rect x="${geometry.cats.x}" y="${geometry.top}" width="${geometry.cats.w}" height="900"/></clipPath><clipPath id="colChans"><rect x="${geometry.chans.x}" y="${geometry.top}" width="${geometry.chans.w}" height="960"/></clipPath><clipPath id="colInfo"><rect x="${geometry.video.x}" y="560" width="${geometry.video.w}" height="480"/></clipPath><clipPath id="colLive"><rect x="${geometry.video.x}" y="780" width="${geometry.video.w-20}" height="250"/></clipPath><clipPath id="colStatus"><rect x="300" y="8" width="1420" height="60"/></clipPath>`;
 export function windowOf(length,at,size){const start=Math.floor(Math.max(0,at)/size)*size;return{start,end:Math.min(length,start+size)};}
 export function columnEntries(categories,{favorites=0,recent=0,total=0,library=false,guide=false,translate=text=>text}={}){
- return[{id:'fav',kind:'favorites',name:'★ Избранное',count:favorites},{id:'recent',kind:'recent',name:'Недавние',count:recent},{id:'all',kind:'all',name:'Все каналы',count:total},...(guide?[{id:'guide',kind:'guide',name:'Телепрограмма'}]:[]),{id:'settings',kind:'settings',name:'⚙ Настройки'},...(library?[{id:'library',kind:'library',name:'Медиатека'}]:[]),...categories.filter(c=>c.value).map(c=>({id:c.id,kind:'category',name:c.value,value:c.value,count:Number(String(c.name).match(/\((\d+)\)$/)?.[1])||0}))].map(entry=>({...entry,name:translate(entry.name)}));
+ return[
+  {id:'fav',kind:'favorites',name:'★ Избранное',count:favorites},
+  {id:'recent',kind:'recent',name:'Недавние',count:recent},
+  {id:'all',kind:'all',name:'Все каналы',count:total},
+  ...(guide?[{id:'guide',kind:'guide',name:'Телепрограмма'}]:[]),
+  ...(library?[{id:'library',kind:'library',name:'Медиатека'}]:[]),
+  ...categories.filter(c=>c.value).map(c=>({id:c.id,kind:'category',name:c.value,value:c.value,count:Number(String(c.name).match(/\((\d+)\)$/)?.[1])||0})),
+  {id:'settings',kind:'settings',name:'⚙ Настройки'}
+ ].map(entry=>({...entry,name:translate(entry.name)}));
 }
 function catRow(entry,i,start,{strong=false,applied=false}={}){const g=geometry.cats,y=geometry.top+(i-start)*g.step;
  const fill=strong?colors.accent:applied?colors.soft:colors.panel,stroke=strong?'#d8fff5':applied?colors.accent:colors.line,fg=strong?colors.accentDark:colors.text,sub=strong?colors.accentDark:colors.muted;

@@ -7,7 +7,8 @@ export const playbackControls={'button:content:focus':'true','control:type':'ext
 // MSX consumes the directional keys in its native player scene. Keep a
 // transparent content page focused so the remote still has navigation targets.
 export function fullscreenChannels(tune,openList,openGuide){
- const target=(id,layout,options)=>({id,layout,offset:'-5.65,0,-0.82,-0.82',type:'default',color:'transparent',...options});
+ // Keep the focus outlines off-screen while MSX uses the grid for navigation.
+ const target=(id,layout,options)=>({id,layout,offset:'-10,0,0,0',type:'default',color:'transparent',...options});
  const step=(id,y,delta,key)=>target(id,`5,${y},1,1`,{
   key,
   action:'[focus:live_anchor|interaction:commit]',
@@ -55,4 +56,3 @@ export function listLayers(svg,encode,{categoryList=false}={}){
  svg=svg.replace('</svg>',help+'</svg>');
  return{base:encode(svg.split('fill="#15302f"').join('fill="#101b29"').split('stroke="#79ebce"').join('stroke="#192839"')),focus:encode('<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1152" viewBox="0 0 2048 1080" preserveAspectRatio="xMidYMid meet"><g font-family="Arial,sans-serif">'+'<defs><clipPath id="activeRowClip"><rect x="12" y="80" width="850" height="972"/></clipPath></defs><g clip-path="url(#activeRowClip)">'+strong+'</g>'+status+nav+'</g></svg>')};
 }
-
