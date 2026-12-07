@@ -3,8 +3,10 @@ import {showSubscriptionNotice} from '../direct/subscription-banner.mjs';
 import {directVersion,msxName} from './direct-version.mjs';
 import {mkdir,readFile,writeFile,copyFile,cp} from 'node:fs/promises';
 const buildTag=process.env.GITHUB_SHA||directVersion;
-const base=(process.env.VIO_PUBLIC_URL||'https://vioproduct1-sudo.github.io/VIO').replace(/\/$/,'');
-const define={VIO_RELAY_URL:JSON.stringify(process.env.VIO_RELAY_URL||'')};
+const officialBase='https://vioproduct1-sudo.github.io/VIO';
+const base=(process.env.VIO_PUBLIC_URL||officialBase).replace(/\/$/,'');
+const defaultRelay=base===officialBase?'https://vio-relay.vioproduct1.workers.dev':'';
+const define={VIO_RELAY_URL:JSON.stringify(process.env.VIO_RELAY_URL??defaultRelay)};
 await mkdir('_site/msx',{recursive:true});await mkdir('_site/vendor',{recursive:true});await cp('server/catalog','_site/catalog',{recursive:true});
 await writeFile('_site/interaction.js',await legacyBundle({entryPoints:['direct/interaction.mjs'],define}));
 await writeFile('_site/setup.js',await legacyBundle({entryPoints:['direct/setup-page.mjs'],define}));{let html=await readFile('web/setup.html','utf8');html=html.replace('./setup.js','./setup.js?v='+buildTag);await writeFile('_site/setup.html',html);}
