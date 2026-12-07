@@ -3,6 +3,8 @@
 // encrypts the settings with that key and leaves them at the relay; the TV
 // picks them up once and decrypts locally. The relay only sees ciphertext.
 import qrcode from 'qrcode-generator';
+import {normalizeTvTeam} from './tv-team.mjs';
+import {portalSetting} from './library.mjs';
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');};
 const unb64=text=>{const s=atob(String(text).replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((String(text).length+3)%4));const out=new Uint8Array(s.length);for(let i=0;i<s.length;i++)out[i]=s.charCodeAt(i);return out;};
 export const boxId=/^[A-Za-z0-9_-]{22,64}$/;
@@ -21,7 +23,8 @@ export function normalizeSetup(p){
  const out={};if(p.key!=null&&p.key!==''){if(!validKey(p.key))throw Error('Ключ должен быть от 8 до 256 букв, цифр, _ или -');out.key=p.key;}
  if(p.server!=null&&p.server!==''){const h=String(p.server).toLowerCase();if(!validHost(h))throw Error('Неверный адрес сервера');out.server=h;}
  if(p.channels!=null){if(!Array.isArray(p.channels)||!p.channels.length||p.channels.length>20000)throw Error('В плейлисте нет каналов');const seen=new Set();out.channels=p.channels.map((c,i)=>{const [id,name,category,epgId,streamPath]=Array.isArray(c)?c:[];if(!/^[a-f0-9]{8,40}$/.test(String(id))||seen.has(id)||typeof name!=='string'||!/^[A-Za-z0-9._~%\/-]{1,300}$/.test(String(streamPath))||String(streamPath).includes('..'))throw Error('Плейлист повреждён (строка '+(i+1)+')');seen.add(id);return{id,number:i+1,name:name.slice(0,120)||'Канал',category:String(category||'Общие').slice(0,60),epgId:String(epgId||'').slice(0,60),epgName:'',streamPath};});if(!out.server)throw Error('Для плейлиста нужен сервер');}
- if(p.portal!=null&&p.portal!==''){try{const u=new URL(p.portal);if(!/^https?:$/.test(u.protocol)||u.username||u.password)throw 0;out.portal=u.href;}catch{throw Error('Неверный адрес портала медиатеки');}}
- if(!out.key&&!out.server&&!out.channels&&!out.portal)throw Error('Нечего сохранять');
+ if(p.portal!=null&&p.portal!=='')out.portal=portalSetting(p.portal);
+ if(p.tvTeam!=null)out.tvTeam=normalizeTvTeam(p.tvTeam);
+ if(!out.key&&!out.server&&!out.channels&&!out.portal&&!out.tvTeam)throw Error('Нечего сохранять');
  return out;
 }

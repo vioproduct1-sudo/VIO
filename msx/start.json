@@ -1,5 +1,5 @@
 {
-  "name": "VIO",
-  "version": "1.8.0",
-  "parameter": "content:request:interaction:home@https://vioproduct1-sudo.github.io/VIO/interaction.html?v=1.8.0"
+  "name": "VIO Спектр",
+  "version": "1.8.7",
+  "parameter": "content:request:interaction:allChannels@https://vioproduct1-sudo.github.io/VIO/interaction.html?v=1.8.7"
 }

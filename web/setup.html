@@ -12,6 +12,10 @@ button{width:100%;background:#79ebce;color:#09241f;border:0;border-radius:12px;p
 <p class="lead" id="lead">Данные шифруются на телефоне и попадают только на ваш телевизор.</p>
 <div id="noCode" hidden><section><h2>Нужен QR-код с телевизора</h2><p>На телевизоре откройте VIO → Настройки → Администратор → «Настроить с телефона» и отсканируйте QR-код камерой телефона.</p></section></div>
 <form id="form" hidden autocomplete="off">
+<section><h2>TV.Team</h2>
+<label for="tvTeamUrl">Текущий токен или ссылка M3U из кабинета TV.Team</label><input id="tvTeamUrl" type="password" autocapitalize="off" spellcheck="false" placeholder="Токен TV.Team">
+<label for="tvTeamFile">Или скачайте плейлист из кабинета и выберите файл</label><input id="tvTeamFile" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain">
+<div class="hint">Для просмотра на телевизоре включите HTTPS для ссылок в плейлисте TV.Team.</div></section>
 <section><h2>1. Плейлист iEdem</h2>
 <label for="file">Файл плейлиста (.m3u)</label><input id="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain">
 <label for="paste">или вставьте текст плейлиста</label><textarea id="paste" spellcheck="false" placeholder="#EXTM3U&#10;#EXTINF:0,Канал&#10;http://сервер/iptv/ключ/123/index.m3u8"></textarea>
@@ -21,8 +25,8 @@ button{width:100%;background:#79ebce;color:#09241f;border:0;border-radius:12px;p
 <label for="server">Сервер</label><input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="например abc123.example.com">
 <div class="hint">Если загрузили плейлист, ключ и сервер заполнятся сами.</div></section>
 <section><h2>3. Медиатека (необязательно)</h2>
-<label for="portal">Адрес личного портала медиатеки</label><input id="portal" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://…">
-<div class="hint">Используется в приложении VIO для Android TV.</div></section>
+<label for="portal">Персональная ссылка медиатеки</label><input id="portal" type="password" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="portal::[key:…]https://…">
+<div class="hint">Для просмотра в MSX портал должен поддерживать HTTPS и запросы из браузера.</div></section>
 <button id="send" type="submit">Отправить на телевизор</button>
 <div id="status" role="status"></div>
 </form></main><script src="./setup.js"></script></body></html>
