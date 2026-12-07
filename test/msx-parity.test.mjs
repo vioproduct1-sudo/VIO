@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {gzipSync} from 'node:zlib';
 import {createDirect} from '../direct/core.mjs';
-import {collectGuide} from '../direct/guide.mjs';
+import {collectGuide,downloadGuide} from '../direct/guide.mjs';
 import {parseTvTeamPlaylist,tvTeamAccess,tvTeamPayload} from '../direct/tv-team.mjs';
 import {languageKey,translate} from '../direct/language.mjs';
 
@@ -25,6 +26,47 @@ function client(fetcher){
  return{data,create,app:create()};
 }
 const overlay=page=>page.overlay.items.map(item=>item.image).join('');
+
+test('TV.Team upgrades already saved provider streams and opens the VIO player on Homatics',()=>{
+ const {data}=client();
+ const playlist=parseTvTeamPlaylist('#EXTM3U\n#EXTINF:-1,Мир\nhttp://4.hls.gd/ch99/mono.m3u8?viewer=Synthetic');
+ data.set('vio.direct.tvTeam',JSON.stringify(tvTeamPayload(playlist)));
+ data.set('vio.direct.tvSource','tvTeam');
+ data.set('vio.direct.tvTeamPrefs',JSON.stringify({fallback:true,pipUpgrade:4}));
+ const app=createDirect(catalog,origin,{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},s=>s,{preferNative:true});
+ const resolved=app.request('play_current');
+ assert.match(resolved.url,/^plugin:/);
+ assert.equal(app.request('stream_current').url,'https://4.hls.gd/ch99/mono.m3u8?viewer=Synthetic');
+ assert.ok(app.request('channelList').underlay);
+});
+
+test('the guide falls back to the public TV.Team schedule and can page upcoming programmes',async()=>{
+ const now=Date.now(),stamp=t=>new Date(t).toISOString().slice(0,19).replace(/\D/g,'')+' +0000';
+ const shows=Array.from({length:8},(_,i)=>`<programme channel="mir" start="${stamp(now+(i*30-5)*60000)}" stop="${stamp(now+(i*30+25)*60000)}"><title>Передача ${i+1}</title></programme>`).join('');
+ const requested=[];
+ const {app}=client(async url=>{
+  requested.push(url);
+  return url===guide?new Response(null,{status:503}):new Response('<tv><channel id="mir"><display-name>Мир</display-name></channel>'+shows+'</tv>');
+ });
+ app.importSetup({kind:'vio-setup',v:1,tvTeam:tvTeamPayload(parseTvTeamPlaylist(teamM3u))});
+ app.request('move_'+parseTvTeamPlaylist(teamM3u).channels[2].id);
+ assert.match(overlay(app.request('guide')),/Расписание загружается/);
+ const loaded=await app.tickGuide();
+ assert.deepEqual(requested,[guide,'https://epg.team/tvteam.0.1.xml.gz']);
+ assert.match(overlay(loaded.data),/Сейчас · .*Передача 1/);
+ assert.match(overlay(app.commit({cmd:'guidePage',step:1}).data),/Передача 8/);
+});
+
+test('the gzip guide parses across network chunks without feeding decompressed bytes back',async()=>{
+ const stamp=t=>new Date(t).toISOString().slice(0,19).replace(/\D/g,'')+' +0000';
+ const now=Date.now();
+ const xml=`<tv><channel id="one"><display-name>Мир</display-name></channel><programme channel="one" start="${stamp(now-60000)}" stop="${stamp(now+60000)}"><title>Текущая передача</title></programme></tv>`;
+ const zipped=gzipSync(xml);
+ const guide=await downloadGuide('https://epg.example/guide.gz',[{epgId:'one'}],async()=>new Response(new ReadableStream({
+  start(controller){for(let i=0;i<zipped.length;i+=7)controller.enqueue(zipped.subarray(i,i+7));controller.close();}
+ })));
+ assert.equal(guide({epgId:'one'})[0]?.title,'Текущая передача');
+});
 
 test('TV.Team works as a second source with stable identity and separately resumed category',()=>{
  const team=parseTvTeamPlaylist(teamM3u,'https://team.example/list.m3u8');

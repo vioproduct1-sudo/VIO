@@ -29,9 +29,10 @@ function respond(id,callback,captured=false){
   const result=controller.request(id);
   if(result&&typeof result.then==='function')result.then(callback,()=>callback(errorPage()));
   else callback(result);
+  if(id==='guide')refreshGuide();
  }catch{callback(errorPage());}
 }
-const renderQueue=createRenderQueue({schedule:f=>setTimeout(f,40),cancel:clearTimeout,execute:(action,data)=>TVXInteractionPlugin.executeAction(action,data),preload:(urls,done)=>{if(!urls.length)return done(true);let left=urls.length,failed=false;for(const url of urls){const img=new Image();img.onload=()=>{if(!--left)done(!failed);};img.onerror=()=>{failed=true;if(!--left)done(false);};img.src=url;}}});
+const renderQueue=createRenderQueue({schedule:f=>setTimeout(f,32),cancel:clearTimeout,execute:(action,data)=>TVXInteractionPlugin.executeAction(action,data),preload:(urls,done)=>{if(!urls.length)return done(true);let left=urls.length,failed=false;for(const url of urls){const img=new Image();img.onload=()=>{if(!--left)done(!failed);};img.onerror=()=>{failed=true;if(!--left)done(false);};img.src=url;}}});
 addEventListener('pagehide',()=>{try{controller&&controller.flush();}catch{}});
 let savingPlaylist=false;
 function execute(result){

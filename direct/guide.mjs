@@ -74,15 +74,17 @@ export async function downloadGuide(url,channels,fetcher=fetch){
  if(!res.ok||Number(res.headers.get('content-length'))>LIMIT)throw Error('Телепрограмма недоступна');
  const reader=res.body?.getReader();
  if(!reader)throw Error('Устройство не поддерживает потоковую загрузку телепрограммы');
- let stream=reader,total=0;
+ let stream=reader,total=0,nextYield=512*1024;
  const collector=collectGuide(channels),decoder=new TextDecoder();
  try{
   let chunk=await reader.read();
   if(chunk.value?.[0]===31&&chunk.value?.[1]===139){
    if(typeof DecompressionStream!=='function')throw Error('Устройство не распаковывает XMLTV');
-   const input=new ReadableStream({async pull(controller){
-    if(chunk.done){controller.close();return;}
-    controller.enqueue(chunk.value);chunk=await reader.read();
+   const first=chunk.value;
+   const input=new ReadableStream({start(controller){controller.enqueue(first);},async pull(controller){
+    const compressed=await reader.read();
+    if(compressed.done)controller.close();
+    else controller.enqueue(compressed.value);
    },cancel(){return reader.cancel();}});
    stream=input.pipeThrough(new DecompressionStream('gzip')).getReader();
    chunk=await stream.read();
@@ -91,6 +93,7 @@ export async function downloadGuide(url,channels,fetcher=fetch){
    total+=chunk.value.byteLength;
    if(total>LIMIT)throw Error('Телепрограмма слишком большая');
    collector.write(decoder.decode(chunk.value,{stream:true}));
+   if(total>=nextYield){nextYield=total+512*1024;await new Promise(resolve=>setTimeout(resolve,0));}
    chunk=await stream.read();
   }
   collector.write(decoder.decode());

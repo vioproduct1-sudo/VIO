@@ -17,6 +17,15 @@ export function tvTeamAccess(input){
  return httpUrl(value)||(/^[A-Za-z0-9_-]{8,128}$/.test(value)?'https://hls.gd/pl/11/'+value+'/playlist.m3u8':'');
 }
 
+export function tvTeamStreamUrl(value){
+ const url=new URL(value);
+ if(url.protocol==='http:'&&!url.port&&(url.hostname==='hls.gd'||url.hostname.endsWith('.hls.gd'))){
+  url.protocol='https:';
+  return url.href;
+ }
+ return value;
+}
+
 export function parseTvTeamPlaylist(text,url=''){
  const {rows,header}=playlistRows(text);
  const guideUrl=['x-tvg-url','url-tvg','tvg-url'].flatMap(key=>(header[key]||'').split(','))
