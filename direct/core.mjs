@@ -1,4 +1,4 @@
-import {archiveToken,parseArchiveToken,archiveUrl} from './archive.mjs';
+import {archiveToken,parseArchiveToken,archiveUrl,archiveWindowSeconds} from './archive.mjs';
 import {previewTestId,previewTestUrl,previewTestPage} from './preview-test.mjs';
 import {validDate,subscriptionLabel,checkSubscription,subscriptionReminder} from './subscription.mjs';
 import {verifyAdminPin,createAdminPinConfig} from './admin-pin.mjs';
@@ -11,7 +11,7 @@ import {directVersion} from '../scripts/direct-version.mjs';
 import {screenPage,screenImage} from './ui.mjs';
 import {skinChannels,channelSkin,skinCategories,categoryRows} from '../server/msx-skin.mjs';
 import {storedCatalog} from './stored-catalog.mjs';
-import {readTvTeam,SOURCE_STORAGE,TV_TEAM_STORAGE,tvTeamPayload,downloadTvTeam,tvTeamAccess,tvTeamStreamUrl} from './tv-team.mjs';
+import {readTvTeam,SOURCE_STORAGE,TV_TEAM_STORAGE,tvTeamPayload,downloadTvTeam,tvTeamAccess,tvTeamStreamUrl,tvTeamArchiveUrl} from './tv-team.mjs';
 import {seniorCategory,seniorChannels} from './senior.mjs';
 import {adultCategory,canShowCategory,categoryGroup} from './channel-categories.mjs';
 import {languageKey,languages,translate,validLanguage} from './language.mjs';
@@ -78,6 +78,10 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
  let channelWindowStart=0,channelWindowScope='';
  let guideSource=null,guideJob=null,guideAfter=0,paintedMinute=-1,guidePage=0;
  const guideTitle='Телепрограмма',guideReserve='https://cdn.epg.one/edem.xml';
+ function guideCandidates(){
+  const provider=source==='tvTeam'?tvTeam.guideUrl?.replace(/^http:\/\/((?:epg\.team|tv\.team)\/)/i,'https://$1'):'';
+  return [...new Set(source==='tvTeam'?[provider,'https://epg.team/tvteam.0.1.xml.gz',guideReserve]:[guideReserve])];
+ }
  const formatTime=value=>new Date(value).toLocaleTimeString(language,{hour:'2-digit',minute:'2-digit'});
  function withGuide(channel,now=Date.now()){
   const rows=guideSource?.(channel)||[];
@@ -89,8 +93,7 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
   if(guideJob?.catalog===catalog)return guideJob.promise;
   if(Date.now()<guideAfter)return Promise.resolve();
   const snapshot=catalog,channels=catalogRows;
-  const provider=source==='tvTeam'?tvTeam.guideUrl?.replace(/^http:\/\/((?:epg\.team|tv\.team)\/)/i,'https://$1'):'';
-  const candidates=[...new Set(source==='tvTeam'?[provider,'https://epg.team/tvteam.0.1.xml.gz',guideReserve]:[guideReserve])];
+  const candidates=guideCandidates();
   const job={catalog:snapshot,promise:null};
   job.promise=(async()=>{
    for(const url of candidates){
@@ -121,6 +124,70 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
   });
  }
  let guideFromFullscreen=false;
+ const archiveTitle='Архив передач';
+ let archiveState=null;
+ const archiveLimit=()=>source==='tvTeam'?7*86400:archiveWindowSeconds;
+ const guideDay=time=>new Date(time).toLocaleDateString(language,{weekday:'short',day:'numeric',month:'short'});
+ function archiveProgrammeScreen(){
+  const {channel,days,loading,note}=archiveState;
+  const programmes=days[archiveState.day]||[];
+  const first=archiveState.page*5;
+  const buttons=programmes.slice(first,first+5).map((show,index)=>({
+   ...button('archiveShow_'+index,formatTime(show.start)+'–'+formatTime(show.stop)+'  '+show.title.slice(0,72),
+    `0,${index},12,1`,[48,245+index*70,1184,60],{cmd:'archiveShow',start:show.start,stop:show.stop}),
+   small:true,fixedLabel:true
+  }));
+  if(archiveState.day>0||first>0)buttons.push(button('archiveNewer','Более новые','0,5,4,1',[48,597,375,60],{cmd:'archiveStep',delta:-1}));
+  if(first+5<programmes.length||archiveState.day+1<days.length)buttons.push(button('archiveOlder','Более ранние','4,5,4,1',[444,597,375,60],{cmd:'archiveStep',delta:1}));
+  buttons.push(button('archiveBack','Назад','8,5,4,1',[840,597,390,60],null,'back'));
+  return view({title:archiveTitle,description:channel?.name||'Сначала выберите канал',
+   value:loading?'Расписание загружается':note||(programmes.length?guideDay(programmes[0].start)+' · '+(archiveState.page+1)+'/'+Math.ceil(programmes.length/5):'Нет прошедших передач в телепрограмме'),buttons});
+ }
+ function openProgrammeArchive(channel){
+  if(archiveState&&archiveState.channel?.id===channel?.id&&archiveState.catalog===catalog&&Date.now()-archiveState.at<15*60000){
+   archiveState.day=archiveState.page=0;
+  }else archiveState={channel,catalog,at:Date.now(),day:0,page:0,days:[],loading:!!channel,note:''};
+  uiFocus='';
+  return archiveProgrammeScreen();
+ }
+ async function tickArchive(){
+  const state=archiveState;
+  if(!state?.loading||state.job)return;
+  state.job=true;
+  const {channel}=state;
+  const candidates=guideCandidates();
+  const team=source==='tvTeam';
+  const limit=archiveLimit();
+  if(team){
+   state.archive=channel.archive;
+   if(!state.archive&&tvTeam?.url){
+    try{
+     const refreshed=await downloadTvTeam(tvTeam.url,options.fetcher);
+     state.archive=refreshed.channels.find(row=>row.id===channel.id)?.archive;
+    }catch{}
+   }
+  }
+  if(team&&!state.archive)state.note='Для этого канала нужен плейлист TV.Team с архивом.';
+  for(const url of state.note?[]:candidates){
+   if(!url?.startsWith('https://'))continue;
+   try{
+    const table=await downloadGuide(url,[channel],options.fetcher,limit/3600);
+    if(archiveState!==state||catalog!==state.catalog)return;
+    const now=Date.now(),window=state.archive?state.archive.days*86400000:limit*1000;
+    const days=new Map();
+    for(const show of table(channel).slice().reverse()){
+     if(show.start<now-window||show.stop>now||show.stop-show.start<60000)continue;
+     const day=new Date(show.start).toDateString();
+     if(!days.has(day))days.set(day,[]);
+     days.get(day).push(show);
+    }
+    state.days=[...days.values()];
+    if(state.days.length)break;
+   }catch{}
+  }
+  state.loading=false;
+  if(archiveState===state&&catalog===state.catalog&&ui?.title===archiveTitle)return{action:'content:data',data:archiveProgrammeScreen()};
+ }
  function guideScreen(){
   const active=playing&&catalogRows.find(row=>row.id===playing.id);
   const channel=active||channelFor('current'),now=Date.now(),size=5;
@@ -130,6 +197,7 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
   const page=schedule.slice(guidePage*size,(guidePage+1)*size);
   const buttons=page.map((item,i)=>({...button('guide_'+i,(item.start<=now?tr('Сейчас · '):'')+formatTime(item.start)+'–'+formatTime(item.stop)+'  '+item.title.slice(0,72),`0,${i},12,1`,[48,245+i*70,1184,60],null,'none'),small:true,fixedLabel:true}));
   if(guidePage>0)buttons.push(button('guidePrev','Назад','0,5,4,1',[48,597,375,60],{cmd:'guidePage',step:-1}));
+  else if(channel)buttons.push(button('guideArchive','Архив','0,5,4,1',[48,597,375,60],null,'content:request:interaction:archiveGuide'));
   if(guidePage<last)buttons.push(button('guideNext','Следующая страница','4,5,4,1',[444,597,375,60],{cmd:'guidePage',step:1}));
   buttons.push(button('guideBack',guideFromFullscreen?'Назад':'К телеканалам','8,5,4,1',[840,597,390,60],null,'back'));
   return view({title:guideTitle,liveBackground:!!active,description:channel?.name||'Сначала выберите канал',value:schedule.length?tr('Ближайшие передачи')+' · '+(guidePage+1)+'/'+(last+1):guideJob?.catalog===catalog?'Расписание загружается':'Для этого канала расписание недоступно',buttons});
@@ -341,7 +409,7 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   return w.list[(position+delta+w.list.length)%w.list.length];
  }
  function watch(d,now=Date.now()){const video=d&&(d.video||d);library.observe(video);if(!playing||!prefs.fallback)return null;const info=video&&video.info,data=video&&video.data;if(!data)return null;if(info&&info.url&&info.url!==playing.url)return null;const pos=Number(data.position);if(data.ended===true)return playing.fullscreen?autoTune('replay'):'video:resolve:request:interaction:replay';if(data.state===2&&Number.isFinite(pos)){if(pos!==playing.lastPos){playing.lastPos=pos;playing.lastAt=now;if(playing.retries&&now-playing.replayAt>60000)playing.retries=0;return null;}if(now-playing.lastAt>=30000){playing.lastAt=now;return playing.fullscreen?autoTune('replay'):'video:resolve:request:interaction:replay';}return null;}playing.lastAt=now;return null;}
- function playAction(token){return !canPlay()?'content:request:interaction:connectRequired':'video:resolve:request:interaction:play_'+token;}function channelFor(token){const w=listWindow();let c;if(token==='current')c=w.list[w.at];else if(token==='prev'||token==='next'){if(!w.list.length)return null;c=adjacentChannel(w,token==='prev'?-1:1);}else c=token.startsWith('row_')?w.visible[Number(token.slice(4))]:catalogRows.find(c=>c.id===token);return c&&showGroup(c.category,category)?c:null;}const liveUrl=c=>source==='tvTeam'?tvTeamStreamUrl(catalog.channels.find(channel=>channel.id===c.id).url):streamBase()+'/iptv/'+key+'/'+c.streamPath;function archiveScreen(){if(source==='tvTeam')return form('Архив TV.Team','Архив для этого источника пока недоступен.',[{label:'К телеканалам',action:returnToList}]);const c=channelFor('current'),hours=[1,3,6,12,24,48,72,96];const items=[...hours.map(h=>({label:h<24?h+' ч назад':h/24+' дн назад',data:{cmd:'playArchive',seconds:h*3600}})),{label:'Вернуться в прямой эфир',data:{cmd:'playCurrent'}},{label:'Назад к каналам',action:returnToList}];return view({title:'Архив передач',description:c?'Канал: '+c.name+' · выберите время начала.':'Сначала выберите канал.',value:c?'Доступность и срок архива зависят от канала и подписки.':'Канал не выбран',message:notice,buttons:items.map((item,i)=>button('option_'+i,item.label,(i%2*6)+','+Math.floor(i/2)+',6,1',[48+i%2*608,245+Math.floor(i/2)*74,576,64],item.data,item.action))});}
+ function playAction(token){return !canPlay()?'content:request:interaction:connectRequired':'video:resolve:request:interaction:play_'+token;}function channelFor(token){const w=listWindow();let c;if(token==='current')c=w.list[w.at];else if(token==='prev'||token==='next'){if(!w.list.length)return null;c=adjacentChannel(w,token==='prev'?-1:1);}else c=token.startsWith('row_')?w.visible[Number(token.slice(4))]:catalogRows.find(c=>c.id===token);return c&&showGroup(c.category,category)?c:null;}const liveUrl=c=>source==='tvTeam'?tvTeamStreamUrl(catalog.channels.find(channel=>channel.id===c.id).url):streamBase()+'/iptv/'+key+'/'+c.streamPath;
  function steady(d,categoryList=false){
   d.transparent=2;
   if(preferNative()||prefs.fallback)delete d.underlay;
@@ -394,6 +462,26 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   return phoneScreen();
  }
  function request(id){
+ if(id==='archive'||id==='archiveGuide'){
+  const active=id==='archiveGuide'&&playing&&catalogRows.find(row=>row.id===playing.id);
+  return openProgrammeArchive(active||channelFor('current'));
+ }
+ if(id==='archiveResume'&&archiveState?.catalog===catalog)return archiveProgrammeScreen();
+ if(id.startsWith('programme_')||id.startsWith('stream_archive~')){
+  const isStream=id.startsWith('stream_');
+  const token=id.slice(isStream?7:10);
+  const range=parseArchiveToken(token,undefined,archiveLimit());
+  const channel=range&&channelFor(range.id);
+  const config=channel&&(channel.archive||(archiveState?.channel?.id===channel.id&&archiveState.catalog===catalog?archiveState.archive:null));
+  const url=channel&&canPlay()&&(source==='tvTeam'?tvTeamArchiveUrl(liveUrl(channel),config,range):archiveUrl(liveUrl(channel),range));
+  if(!url)return{error:'Архив недоступен: выберите передачу заново.'};
+  if(isStream)return{url,subscriptionNotice:source==='iedem'?takeReminder():''};
+  const show=archiveState?.channel?.id===range.id&&archiveState.days[archiveState.day]?.find(show=>Math.floor(show.start/1000)===range.start&&Math.floor(show.stop/1000)===range.end);
+  const back='content:request:interaction:archiveResume';
+  playing=null;
+  return{url:prefs.fallback?url:'plugin:'+playerUrl(token),label:show?.title||channel.name,
+   properties:{...playerControls,'control:action':back,'trigger:back':back,'button:content:action':back}};
+ }
  if(id.startsWith('fullscreen_')){
   const channel=channelFor(id.slice(11));
   if(!channel||!canPlay())return request('connectRequired');
@@ -411,7 +499,7 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
  if(id!=='adminLogin'&&!id.startsWith('stream_')&&id!=='libraryVideo')afterAdmin='admin';
  if(id==='allChannels'){column='channels';category='';onlyFavorites=false;onlyRecent=false;startupAutoplayPending=false;return chooseOnLaunch?languageScreen():page();}if(id==='style')return styleScreen();if(id==='libraryEnded'){library.finish();return library.request('libraryCurrent');}if(id==='language'||(chooseOnLaunch&&id==='home'))return languageScreen();if(id==='categorySettings'){categoryPage=0;notice='';uiFocus='';return categorySettings();}if(id==='libraryVideo')return libraryVideo||{error:'Видео больше недоступно.'};if(id.startsWith('library')){playing=null;return library.request(id);}if(id==='portalUrl'){if(!adminAllowed())return pinScreen();editingPortal=true;draft=storage.getItem('vio.direct.portal')||'';notice='';uiFocus='';return tvTeamKeyboard();}if(id==='tvSource')return sourceScreen();if(id==='tvTeamUrl'){if(!adminAllowed())return pinScreen();editingPortal=false;draft=tvTeam?.url||'';notice='';uiFocus='';return tvTeamKeyboard();}if(id==='channelList'){startupAutoplayPending=false;nativeRecovery=false;return page();}if(id==='playerFailure')return playerFailure();if(id==='useNative'||id==='retryVio'){prefs.fallback=id==='useNative';prefs.playerError='';save();nativeRecovery=true;return page();}if(id==='previewTest')return previewTestPage(base,directVersion,encodeSvg);if(id==='stream_'+previewTestId)return{url:previewTestUrl};if(id==='adminLogin'||(['admin','key','server','confirmForget','subscription','subscriptionDate'].includes(id)&&!adminAllowed()))return pinScreen();if(id==='subscription'){notice=subscriptionNotice;return subscriptionScreen();}if(id==='subscriptionDate'){dateDraft='';subscriptionNotice='';uiFocus='';return dateScreen();}if(id==='key'){keyboardMode='key';draft=key;showDraft=true;notice='';uiFocus='';return keyboard();}
  if(id==='setupDone'){let r=null;try{r=JSON.parse(storage.getItem('vio.direct.lastSetup')||'null');}catch{}return form(r&&r.ok?'Настройки получены':'Не удалось применить настройки',r?r.text:'Нет данных о настройке.',r&&r.ok?[{label:'К телеканалам',action:'content:request:interaction:home'},{label:'Администратор',action:'content:request:interaction:admin'}]:[{label:'Показать новый QR-код',action:'content:request:interaction:phoneSetup'},{label:'К телеканалам',action:'content:request:interaction:home'}]);}
- if(id==='server'){keyboardMode='server';draft=server;caps=false;notice='';uiFocus='';return keyboard();}if(id==='confirmForget')return form('Удалить ключ?','После удаления для просмотра потребуется снова ввести ключ.',[{label:'Отмена',action:'content:request:interaction:admin'},{label:'Удалить ключ',data:{cmd:'forget'}}]);if(id==='categories'||id.startsWith('categoryMove_')){if(id==='categories')categoryCursor=catalogCategories.find(c=>c.value===category)?.id||'cat_0';if(id.startsWith('categoryMove_'))categoryCursor=id.slice(13);const d=skinCategories(browsableRows(),base,{categoryCursor,large:true});const svg=encodeSvg(channelSkin(catalogCategories,{last:categoryCursor,large:prefs.large,fallback:true,categoryList:true}));d.overlay.items[0].image=svg;d.background=prefs.fallback?skinBackdrop:null;for(const i of d.pages[0].items)if(i.selection?.data)i.selection.data.image=svg;return steady(d,true);}if(id==='admin')return admin();if(id==='settings')return settings();if(id==='archive')return archiveScreen();if(id==='appearance')return appearance();if(id==='audio')return audio();if(id==='connectRequired')return form('Подключите телеканалы','Ключ доступа ещё не задан. Его можно найти в кабинете iEdem.',[{label:'Настроить с телефона (QR-код)',action:'content:request:interaction:phoneSetup'},{label:'Ввести ключ iEdem пультом',action:'content:request:interaction:key'},{label:'Назад к каналам',action:'content:request:interaction:home'}]);if(id==='storageError')return form('Не удалось сохранить настройки','Устройство не разрешило сохранить изменения. Попробуйте повторить.',[{label:'Назад к настройкам',action:'content:request:interaction:settings'},{label:'Вернуться к каналам',action:'content:request:interaction:home'}]);
+ if(id==='server'){keyboardMode='server';draft=server;caps=false;notice='';uiFocus='';return keyboard();}if(id==='confirmForget')return form('Удалить ключ?','После удаления для просмотра потребуется снова ввести ключ.',[{label:'Отмена',action:'content:request:interaction:admin'},{label:'Удалить ключ',data:{cmd:'forget'}}]);if(id==='categories'||id.startsWith('categoryMove_')){if(id==='categories')categoryCursor=catalogCategories.find(c=>c.value===category)?.id||'cat_0';if(id.startsWith('categoryMove_'))categoryCursor=id.slice(13);const d=skinCategories(browsableRows(),base,{categoryCursor,large:true});const svg=encodeSvg(channelSkin(catalogCategories,{last:categoryCursor,large:prefs.large,fallback:true,categoryList:true}));d.overlay.items[0].image=svg;d.background=prefs.fallback?skinBackdrop:null;for(const i of d.pages[0].items)if(i.selection?.data)i.selection.data.image=svg;return steady(d,true);}if(id==='admin')return admin();if(id==='settings')return settings();if(id==='appearance')return appearance();if(id==='audio')return audio();if(id==='connectRequired')return form('Подключите телеканалы','Ключ доступа ещё не задан. Его можно найти в кабинете iEdem.',[{label:'Настроить с телефона (QR-код)',action:'content:request:interaction:phoneSetup'},{label:'Ввести ключ iEdem пультом',action:'content:request:interaction:key'},{label:'Назад к каналам',action:'content:request:interaction:home'}]);if(id==='storageError')return form('Не удалось сохранить настройки','Устройство не разрешило сохранить изменения. Попробуйте повторить.',[{label:'Назад к настройкам',action:'content:request:interaction:settings'},{label:'Вернуться к каналам',action:'content:request:interaction:home'}]);
  if(id==='reconnect_current'){const result=request('play_current');if(result.error)return result;return{...result,properties:{...result.properties,'control:retune':'default','control:reuse':'default'}};}
  if(id.startsWith('play_')||id.startsWith('surface_')){
   const fullscreen=id.startsWith('surface_');
@@ -423,7 +511,7 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   return{url:livePlayerUrl(c,stream),label:c.name,properties:liveTuningControls(fullscreen)};
  }
  if(id==='replay'){if(!playing||!canPlay())return{error:'Канал не выбран. Выберите канал в списке.'};const c=catalogRows.find(x=>x.id===playing.id&&showGroup(x.category,category));if(!c)return{error:'Канал не найден.'};const now=Date.now();if(playing.retries>=3){const name=c.name;playing=null;return{error:'Канал «'+name+'» не отвечает. Проверьте интернет или включите канал ещё раз.'};}playing.retries++;playing.replayAt=now;playing.lastAt=now;playing.lastPos=-1;const stream=liveUrl(c);playing.url=stream;return{url:livePlayerUrl(c,stream),label:c.name,properties:liveTuningControls(playing.fullscreen)};}
- if(id.startsWith('archive_')){const seconds=Math.max(60,Math.min(345600,Number(id.slice(8))||0)),c=channelFor('current');if(source==='tvTeam'||!valid(key)||!c)return{error:'Сначала выберите канал и подключите ключ iEdem.'};const token=archiveToken(c.id,Math.floor(seconds)),range=parseArchiveToken(token);return{url:prefs.fallback?archiveUrl(liveUrl(c),range):'plugin:'+playerUrl(token),label:c.name+' · архив',properties:playerControls};}if(id.startsWith('stream_archive~')){const range=parseArchiveToken(id.slice(7)),c=range&&catalogRows.find(c=>c.id===range.id&&showGroup(c.category,category));return source==='iedem'&&valid(key)&&c?{url:archiveUrl(liveUrl(c),range),subscriptionNotice:source==='iedem'?takeReminder():''}:{error:'Архив недоступен: выберите канал и время заново.'};}if(id.startsWith('stream_')){const token=id.slice(7),c=channelFor(token);if(canPlay()&&c&&playing?.id!==c.id){rememberRecent(c);startWatch(c,liveUrl(c));}return canPlay()&&c?{url:liveUrl(c),label:c.name,properties:liveControls(),subscriptionNotice:source==='iedem'?takeReminder():''}:{error:'Ключ не задан. Откройте Администратор → Ключ доступа iEdem.'};}
+ if(id.startsWith('archive_')){const seconds=Math.max(60,Math.min(345600,Number(id.slice(8))||0)),c=channelFor('current');if(source==='tvTeam'||!valid(key)||!c)return{error:'Сначала выберите канал и подключите ключ iEdem.'};const token=archiveToken(c.id,Math.floor(seconds)),range=parseArchiveToken(token);return{url:prefs.fallback?archiveUrl(liveUrl(c),range):'plugin:'+playerUrl(token),label:c.name+' · архив',properties:playerControls};}if(id.startsWith('stream_')){const token=id.slice(7),c=channelFor(token);if(canPlay()&&c&&playing?.id!==c.id){rememberRecent(c);startWatch(c,liveUrl(c));}return canPlay()&&c?{url:liveUrl(c),label:c.name,properties:liveControls(),subscriptionNotice:source==='iedem'?takeReminder():''}:{error:'Ключ не задан. Откройте Администратор → Ключ доступа iEdem.'};}
  if(id.startsWith('move_')){selected=id.slice(5);prefs.last=selected;save();}if(id==='all'){category='';onlyFavorites=false;onlyRecent=false;column='channels';}if(id==='favorites'){onlyFavorites=true;onlyRecent=false;category='';selected='';column='channels';}if(id==='home')column='channels';return page();}
  function commit(d,deferRender=false){if(!d)return null;
  if(d.cmd==='interfaceStyle'&&['standard','light'].includes(d.value)){
@@ -439,6 +527,26 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   return {action:'content:data',data:first?page():settings()};
  }
  if(d.cmd==='guidePage'){guidePage+=d.step<0?-1:1;return{action:'content:data',data:guideScreen()};}
+ if(d.cmd==='archiveStep'&&archiveState?.catalog===catalog){
+  const days=archiveState.days;
+  const pages=day=>Math.ceil(days[day].length/5);
+  if(!days.length)return null;
+  const {day,page}=archiveState;
+  if(d.delta>0){
+   if(page+1<pages(day))archiveState.page++;
+   else if(day+1<days.length){archiveState.day++;archiveState.page=0;}
+  }else if(page>0)archiveState.page--;
+  else if(day>0){archiveState.day--;archiveState.page=pages(day-1)-1;}
+  uiFocus='';
+  return{action:'content:data',data:archiveProgrammeScreen()};
+ }
+ if(d.cmd==='archiveShow'&&archiveState?.catalog===catalog){
+  const show=archiveState.days[archiveState.day]?.find(show=>show.start===d.start&&show.stop===d.stop);
+  if(show&&canPlay()){
+   const token=['archive',archiveState.channel.id,Math.floor(show.start/1000),Math.floor(show.stop/1000)].join('~');
+   return{action:'video:resolve:request:interaction:programme_'+token};
+  }
+ }
  if(d.cmd==='categoryPage'){
   categoryPage=Math.max(0,categoryPage+(d.step<0?-1:1));
   return {action:'content:data',data:categorySettings()};
@@ -525,7 +633,7 @@ if(['listStep','listPick','listNav','categoryAt'].includes(d.cmd)){const cats=!!
  if(d.cmd==='volume'||d.cmd==='mute'){if(d.cmd==='volume'){prefs.volume=Math.max(0,Math.min(100,prefs.volume+(d.delta<0?-10:10)));prefs.muted=false;}else prefs.muted=!prefs.muted;save();return{action:'[volume:set:'+prefs.volume+'|volume:'+(prefs.muted?'mute':'unmute')+'|volume:hide|content:data]',data:audio()};}if(d.cmd==='uiFocus'){if(d.view&&uiViews.has(d.view))ui=uiViews.get(d.view);uiFocus=d.id;return redraw();}if(d.cmd==='char'&&(keyboardMode==='server'?/^[a-z0-9.-]$/.test(d.value):/^[A-Za-z0-9_-]$/.test(d.value))&&draft.length<(keyboardMode==='server'?253:256))draft+=d.value;else if(d.cmd==='erase')draft=draft.slice(0,-1);else if(d.cmd==='clearDraft'){draft='';notice='';}else if(d.cmd==='showKey'){showDraft=!showDraft;return{action:'content:data',data:keyboard()};}else if(d.cmd==='caps'){caps=!caps;return{action:'content:data',data:keyboard()};}else if(d.cmd==='saveServer'){const host=draft.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(host&&!validHost(host)){notice='Адрес выглядит неверно. Нужен вид abc123.example.com';return{action:'content:data',data:keyboard()};}try{if(host)storage.setItem('vio.direct.server',host);else storage.removeItem('vio.direct.server');server=host;draft='';}catch{notice='Не удалось сохранить адрес на устройстве.';return{action:'content:data',data:keyboard()};}notice=host?'Сервер сохранён: '+host:'Используется сервер из шаблона.';return{action:'content:request:interaction:admin'};}else if(d.cmd==='saveKey'){if(!valid(draft)){notice='Нужен ключ от 8 до 256 символов: буквы, цифры, _ или -.';return{action:'content:data',data:keyboard()};}try{storage.setItem('vio.direct.key',draft);if(key!==draft){storage.removeItem('vio.direct.subscription');subscription=null;subscriptionNotice='';}key=draft;draft='';}catch{notice='Не удалось сохранить ключ на устройстве.';return{action:'content:data',data:keyboard()};}notice='Ключ сохранён. Доступ к провайдеру ещё не проверен.';return{action:'content:request:interaction:admin'};}else if(d.cmd==='forget'){storage.removeItem('vio.direct.key');storage.removeItem('vio.direct.subscription');subscription=null;subscriptionNotice='';key='';draft='';notice='Ключ удалён.';return{action:'[quiet|content:request:interaction:admin]'};}else if(d.cmd==='nativeFallback'){prefs.playerError=String(d.reason||'Не удалось продолжить поток в VIO.').replace(/https?:\/\/\S+/g,'[адрес скрыт]').slice(0,140);if(d.id&&catalogRows.some(c=>c.id===d.id))selected=d.id;save();return{action:'[quiet|content:data]',data:playerFailure()};}else if(d.cmd==='selected'){selected=d.id;prefs.last=selected;save();return null;}else if(d.cmd==='favorite'){if(!selected){notice='Сначала выберите канал в списке.';return{action:'content:data',data:settings()};}const i=prefs.favorites.indexOf(selected);if(i<0)prefs.favorites.push(selected);else prefs.favorites.splice(i,1);save();notice=i<0?'Канал добавлен в избранное.':'Канал удалён из избранного.';return{action:'content:data',data:settings()};}else if(d.cmd==='category'){category=d.value||'';onlyFavorites=false;selected='';return refresh;}else if(d.cmd==='toggle'&&['large','fallback','resume'].includes(d.key)){if(d.key==='fallback'&&!prefs.fallback)return{action:'content:data',data:playerFailure(true)};prefs[d.key]=!prefs[d.key];if(d.key==='large'&&!prefs.large)prefs.fontSize='normal';if(d.key==='fallback')prefs.playerError='';save();return{action:'content:data',data:d.key==='large'?appearance():settings()};}else return null;
  keyboard(true);return redraw('field');}
  function authorizeAdmin(pin){if(Date.now()<pinBlockedUntil){pinNotice='Слишком много попыток. Подождите 30 секунд.';return false;}const finish=ok=>{pinDraft='';if(ok){adminUntil=Date.now()+600000;pinFailures=0;pinNotice='';}else{pinNotice='Неверный PIN.';if(++pinFailures>=3){pinBlockedUntil=Date.now()+30000;pinFailures=0;pinNotice='Три ошибки. Повторите через 30 секунд.';}}return !!ok;};if(!adminPinConfig&&!options.verifyAdminPin){pin=String(pin);pinDraft='';if(!/^\d{8}$/.test(pin)){pinNotice='Нужно ввести ровно 8 цифр.';return false;}if(!pinSetupFirst){pinSetupFirst=pin;pinNotice='Повторите новый PIN для подтверждения.';return false;}if(pin!==pinSetupFirst){pinSetupFirst='';pinNotice='PIN не совпал. Введите новый код заново.';return false;}pinSetupFirst='';return createAdminPinConfig(pin).then(config=>{storage.setItem('vio.direct.adminPin',JSON.stringify(config));adminPinConfig=config;return finish(true);}).catch(()=>{pinNotice='Не удалось сохранить PIN. Повторите ввод.';pinDraft='';return false;});}const result=options.verifyAdminPin?options.verifyAdminPin(String(pin)):verifyAdminPin(String(pin),adminPinConfig);return result&&typeof result.then==='function'?result.then(finish):finish(result);}
- return{request,commit,watch,observeLibrary:library.observe,translate:tr,pairing:activePairing,importSetup,authorizeAdmin,refreshSubscription,saveTvTeam,tickGuide,flush(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;save();}}};
+ return{request,commit,watch,observeLibrary:library.observe,translate:tr,pairing:activePairing,importSetup,authorizeAdmin,refreshSubscription,saveTvTeam,tickGuide,tickArchive,flush(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;save();}}};
 }
 
 

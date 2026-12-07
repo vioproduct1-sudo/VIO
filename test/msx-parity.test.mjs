@@ -57,6 +57,46 @@ test('the guide falls back to the public TV.Team schedule and can page upcoming 
  assert.match(overlay(app.commit({cmd:'guidePage',step:1}).data),/Передача 8/);
 });
 
+test('archive opens a completed programme with the exact guide start and stop',async()=>{
+ const now=Math.floor(Date.now()/1000)*1000;
+ const stamp=t=>new Date(t).toISOString().slice(0,19).replace(/\D/g,'')+' +0000';
+ const start=now-4*3600000,stop=start+50*60000;
+ const programme=(from,to,title)=>`<programme channel="mir" start="${stamp(from)}" stop="${stamp(to)}"><title>${title}</title></programme>`;
+ const xml='<tv><channel id="mir"><display-name>Мир</display-name></channel>'+
+  programme(start,stop,'Прошедшая передача')+programme(now-60000,now+60000,'Прямой эфир')+'</tv>';
+ const {app}=client(async()=>new Response(xml));
+ assert.match(overlay(app.request('archive')),/Расписание загружается/);
+ const ready=(await app.tickArchive()).data;
+ assert.match(overlay(ready),/Прошедшая передача/);
+ assert.doesNotMatch(overlay(ready),/Прямой эфир/);
+ const action=app.commit(ready.pages[0].items.find(item=>item.id==='archiveShow_0').data).action;
+ const result=app.request(action.split(':').at(-1));
+ const url=new URL(result.url);
+ assert.equal(result.label,'Прошедшая передача');
+ assert.equal(url.searchParams.get('utc'),String(start/1000));
+ assert.equal(url.searchParams.get('lutc'),String(stop/1000));
+ assert.match(overlay(app.request('archiveResume')),/Прошедшая передача/);
+});
+
+test('TV.Team reads archive range from the playlist template while keeping the live credentials',async()=>{
+ const now=Math.floor(Date.now()/1000),start=now-7200,end=now-3600;
+ const stamp=t=>new Date(t*1000).toISOString().slice(0,19).replace(/\D/g,'')+' +0000';
+ const m3u=`#EXTM3U x-tvg-url="${guide}"
+#EXTINF:-1 tvg-id="mir" catchup="append" catchup-days="7" catchup-source="?utc={utc}&lutc={utcend}",Мир
+https://team.example/live.m3u8?viewer=Synthetic`;
+ const {app}=client(async()=>new Response(`<tv><programme channel="mir" start="${stamp(start)}" stop="${stamp(end)}"><title>Вчера в эфире</title></programme></tv>`));
+ app.importSetup({kind:'vio-setup',v:1,tvTeam:tvTeamPayload(parseTvTeamPlaylist(m3u))});
+ app.request('archive');
+ const screen=(await app.tickArchive()).data;
+ const action=app.commit(screen.pages[0].items.find(item=>item.id==='archiveShow_0').data).action;
+ const resolved=app.request(action.split(':').at(-1));
+ const token=new URL(resolved.url.slice('plugin:'.length)).searchParams.get('id');
+ const url=new URL(app.request('stream_'+token).url);
+ assert.equal(url.searchParams.get('viewer'),'Synthetic');
+ assert.equal(url.searchParams.get('utc'),String(start));
+ assert.equal(url.searchParams.get('lutc'),String(end));
+});
+
 test('the gzip guide parses across network chunks without feeding decompressed bytes back',async()=>{
  const stamp=t=>new Date(t).toISOString().slice(0,19).replace(/\D/g,'')+' +0000';
  const now=Date.now();
@@ -83,7 +123,7 @@ test('TV.Team works as a second source with stable identity and separately resum
  app.commit({cmd:'category',value:'Пенсионерам'});
  assert.doesNotMatch(overlay(app.request('home')),/Еда HD/);
  assert.equal(app.request('stream_'+keyless).url,team.channels[1].url);
- assert.match(overlay(app.request('archive')),/Архив TV.Team/);
+ assert.match(overlay(app.request('archive')),/Архив передач/);
  app.commit({cmd:'tvTeamSource',source:'iedem'});
  assert.match(app.request('stream_current').url,/iedem\.example/);
  assert.equal(data.get('vio.direct.key'),'SyntheticKey');

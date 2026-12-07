@@ -31,7 +31,13 @@ export function parseTvTeamPlaylist(text,url=''){
  const guideUrl=['x-tvg-url','url-tvg','tvg-url'].flatMap(key=>(header[key]||'').split(','))
   .map(value=>httpUrl(value.trim())).find(Boolean)||'';
  const channels=rows.filter(row=>(row.name||row.epgName)&&httpUrl(row.url))
-  .map(row=>[(row.name||row.epgName).slice(0,160),(row.category||'Общие').slice(0,100),row.epgId.slice(0,160),row.epgName.slice(0,160),row.url]);
+  .map(row=>{
+   const fields=[(row.name||row.epgName).slice(0,160),(row.category||'Общие').slice(0,100),row.epgId.slice(0,160),row.epgName.slice(0,160),row.url];
+   const mode=row.attrs.catchup||header.catchup||'',template=row.attrs['catchup-source']||header['catchup-source']||'';
+   const days=row.attrs['catchup-days']||row.attrs['tvg-rec']||row.attrs.timeshift||header['catchup-days']||header.timeshift||'7';
+   if(mode||template)fields.push([mode,template,days]);
+   return fields;
+  });
  return normalizeTvTeam({url,guideUrl,channels});
 }
 
@@ -51,18 +57,55 @@ export function normalizeTvTeam(value){
  if(value.url&&!url||value.guideUrl&&!guideUrl)throw Error('Неверная ссылка TV.Team');
  const seen=new Map();
  const channels=value.channels.map((row,index)=>{
-  if(!Array.isArray(row)||row.length!==5||row.some(field=>typeof field!=='string'))throw Error('Повреждён плейлист TV.Team');
-  const [name,category,epgId,epgName,stream]=row;
+  if(!Array.isArray(row)||![5,6].includes(row.length)||row.slice(0,5).some(field=>typeof field!=='string'))throw Error('Повреждён плейлист TV.Team');
+  const [name,category,epgId,epgName,stream,archiveFields]=row;
   const streamUrl=httpUrl(stream);
   if(!name.trim()||name.length>160||category.length>100||epgId.length>160||epgName.length>160||!streamUrl)throw Error('Повреждён плейлист TV.Team');
   const id=identity([epgId,name,category].join('\0')),ordinal=seen.get(id)||0;
   seen.set(id,ordinal+1);
-  return{id:'tvteam-'+id+'-'+ordinal,number:index+1,name,category:category||'Общие',epgId,epgName,url:streamUrl};
+  const archive=normalizeArchive(archiveFields);
+  return{id:'tvteam-'+id+'-'+ordinal,number:index+1,name,category:category||'Общие',epgId,epgName,url:streamUrl,...(archive?{archive}:{})};
  });
  return{url,guideUrl,channels};
 }
 
-export const tvTeamPayload=({url,guideUrl,channels})=>({url,guideUrl,channels:channels.map(c=>[c.name,c.category,c.epgId,c.epgName,c.url])});
+function normalizeArchive(fields){
+ if(!Array.isArray(fields)||fields.length!==3||fields.some(value=>typeof value!=='string'))return null;
+ const [mode,template,days]=fields;
+ const count=Number(days);
+ if(!Number.isFinite(count)||count<=0||template.length>4096)return null;
+ const type=mode.toLowerCase()||(template.startsWith('?')||template.startsWith('&')?'append':'default');
+ if(!['default','append','shift','flussonic','fs'].includes(type)||!template&&['default','append'].includes(type))return null;
+ return{type,template,days:Math.min(count,7)};
+}
+
+export function tvTeamArchiveUrl(live,archive,range,now=Math.floor(Date.now()/1000)){
+ if(!archive)return '';
+ const base=new URL(tvTeamStreamUrl(live));
+ if(!archive.template){
+  if(archive.type==='shift'){
+   base.searchParams.set('utc',String(range.start));
+   base.searchParams.set('lutc',String(range.end));
+  }else if(['flussonic','fs'].includes(archive.type)&&/\/[^/]+\.m3u8$/i.test(base.pathname)){
+   base.pathname=base.pathname.replace(/\/[^/]+\.m3u8$/i,`/archive-${range.start}-${range.end-range.start}.m3u8`);
+  }else return '';
+  return base.href;
+ }
+ const values={start:range.start,utc:range.start,end:range.end,utcend:range.end,lutc:range.end,duration:range.end-range.start,offset:now-range.start,timestamp:now};
+ const value=archive.template.replace(/\$?\{(start|utc|end|utcend|lutc|duration|offset|timestamp)\}/g,(_,name)=>String(values[name]));
+ if(/[{}]/.test(value))return '';
+ if(archive.type==='append'||value.startsWith('?')||value.startsWith('&')){
+  for(const [key,val] of new URLSearchParams(value.replace(/^[?&]/,'')))base.searchParams.set(key,val);
+  return base.href;
+ }
+ try{return httpUrl(tvTeamStreamUrl(new URL(value,base).href));}catch{return '';}
+}
+
+export const tvTeamPayload=({url,guideUrl,channels})=>({url,guideUrl,channels:channels.map(c=>{
+ const fields=[c.name,c.category,c.epgId,c.epgName,c.url];
+ if(c.archive)fields.push([c.archive.type,c.archive.template,String(c.archive.days)]);
+ return fields;
+})});
 
 export function readTvTeam(storage){
  try{return normalizeTvTeam(JSON.parse(storage.getItem(TV_TEAM_STORAGE)));}catch{return null;}

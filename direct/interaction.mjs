@@ -30,6 +30,10 @@ function respond(id,callback,captured=false){
   if(result&&typeof result.then==='function')result.then(callback,()=>callback(errorPage()));
   else callback(result);
   if(id==='guide'||id==='guideLive')refreshGuide();
+  if(id==='archive'||id==='archiveGuide'){
+   const active=controller;
+   active.tickArchive().then(result=>{if(active===controller&&result)execute(result);}).catch(()=>{});
+  }
  }catch{callback(errorPage());}
 }
 const renderQueue=createRenderQueue({schedule:f=>setTimeout(f,32),cancel:clearTimeout,execute:(action,data)=>TVXInteractionPlugin.executeAction(action,data),preload:(urls,done)=>{if(!urls.length)return done(true);let left=urls.length,failed=false;for(const url of urls){const img=new Image();img.onload=()=>{if(!--left)done(!failed);};img.onerror=()=>{failed=true;if(!--left)done(false);};img.src=url;}}});

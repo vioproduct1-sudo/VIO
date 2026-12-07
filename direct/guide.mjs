@@ -12,7 +12,7 @@ function timestamp(value){
  return Date.parse(`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]||'00'}${zone==='Z'?'Z':zone.slice(0,3)+':'+zone.slice(3)}`);
 }
 
-export function collectGuide(channels,now=Date.now()){
+export function collectGuide(channels,now=Date.now(),pastHours=1){
  const names=new Set(channels.flatMap(channel=>[epgName(channel.epgName),epgName(channel.name)]).filter(Boolean));
  const ids=new Set(channels.map(channel=>channel.epgId).filter(Boolean));
  const aliases=new Map(),listings=new Map();
@@ -25,7 +25,7 @@ export function collectGuide(channels,now=Date.now()){
   if(element.name==='display-name'&&channelId){tag='display-name';value='';}
   if(element.name==='programme'){
    const data=element.attributes,start=timestamp(data.start),stop=timestamp(data.stop);
-   item=ids.has(data.channel)&&start<now+18*HOUR&&stop>now-HOUR&&stop>start?{id:data.channel,start,stop,title:''}:null;
+   item=ids.has(data.channel)&&start<now+18*HOUR&&stop>now-pastHours*HOUR&&stop>start?{id:data.channel,start,stop,title:''}:null;
   }
   if(element.name==='title'&&item&&!item.title){tag='title';value='';}
  });
@@ -68,14 +68,14 @@ export function collectGuide(channels,now=Date.now()){
  };
 }
 
-export async function downloadGuide(url,channels,fetcher=fetch){
+export async function downloadGuide(url,channels,fetcher=fetch,pastHours=1){
  if(!url.startsWith('https://'))throw Error('Для телепрограммы нужна HTTPS-ссылка');
  const res=await fetcher(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
  if(!res.ok||Number(res.headers.get('content-length'))>LIMIT)throw Error('Телепрограмма недоступна');
  const reader=res.body?.getReader();
  if(!reader)throw Error('Устройство не поддерживает потоковую загрузку телепрограммы');
  let stream=reader,total=0,nextYield=512*1024;
- const collector=collectGuide(channels),decoder=new TextDecoder();
+ const collector=collectGuide(channels,Date.now(),pastHours),decoder=new TextDecoder();
  try{
   let chunk=await reader.read();
   if(chunk.value?.[0]===31&&chunk.value?.[1]===139){

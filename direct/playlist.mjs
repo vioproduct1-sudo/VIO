@@ -8,7 +8,7 @@ export function playlistRows(text){
  const attributes=line=>Object.fromEntries((line.match(/[\w-]+="[^"]*"/g)||[]).map(a=>{const i=a.indexOf('=');return[a.slice(0,i).toLowerCase(),a.slice(i+2,-1)];}));
  const rows=[];let meta=null;
  for(const raw of src.split(/\r?\n/)){const line=raw.trim();
-  if(line.startsWith('#EXTINF:')){let comma=-1,q=false;for(let i=0;i<line.length;i++){if(line[i]==='"')q=!q;if(line[i]===','&&!q){comma=i;break;}}const attrs=attributes(line.slice(0,comma<0?undefined:comma));meta={name:(comma<0?'':line.slice(comma+1).trim()),category:attrs['group-title']||'',epgId:attrs['tvg-id']||'',epgName:attrs['tvg-name']||''};}
+  if(line.startsWith('#EXTINF:')){let comma=-1,q=false;for(let i=0;i<line.length;i++){if(line[i]==='"')q=!q;if(line[i]===','&&!q){comma=i;break;}}const attrs=attributes(line.slice(0,comma<0?undefined:comma));meta={name:(comma<0?'':line.slice(comma+1).trim()),category:attrs['group-title']||'',epgId:attrs['tvg-id']||'',epgName:attrs['tvg-name']||'',attrs};}
   else if(meta&&line.startsWith('#EXTGRP:'))meta.category=line.slice(8).trim();
   else if(meta&&line&&!line.startsWith('#')){rows.push({...meta,url:line});meta=null;}}
  return{rows,header:attributes(header)};
