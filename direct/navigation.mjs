@@ -3,6 +3,29 @@ import {skinTarget} from '../server/msx-skin.mjs';
 // focus synchronously, before the interaction iframe receives the step. Neither
 // the native page nor its logical grid changes while the remote repeats a key.
 export const playbackControls={'button:content:focus':'true','control:type':'extended','control:transparent':'true','control:timeout':'3','control:retune':'retain','control:reuse':'retain','control:action':'[player:content|focus:nav_anchor]','trigger:back':'[player:content|focus:nav_anchor]','trigger:active':'event:pip:disable','trigger:inactive':'event:pip:validate'};
+
+// MSX consumes the directional keys in its native player scene. Keep a
+// transparent content page focused so the remote still has navigation targets.
+export function fullscreenChannels(tune,openList,openGuide){
+ const target=(id,layout,options)=>({id,layout,type:'default',color:'transparent',...options});
+ const step=(id,y,delta,key)=>target(id,`5,${y},1,1`,{
+  key,
+  action:'[focus:live_anchor|interaction:commit]',
+  data:{cmd:'liveStep',delta},
+  selection:{important:true,action:'[focus:live_anchor|interaction:commit]',data:{cmd:'liveStep',delta}}
+ });
+ return{
+  type:'pages',name:'VIO',headline:'',caption:'',flag:'vio-live',transparent:2,cache:false,wrap:false,
+  ready:{action:tune},
+  underlay:{action:'event:pip:disable'},
+  pages:[{items:[
+   target('live_anchor','5,2,1,1',{focus:true,action:openList,key:'channel_list'}),
+   step('live_up',1,1,'channel_up|next_track'),
+   step('live_down',3,-1,'channel_down|previous_track'),
+   target('live_guide','6,2,1,1',{key:'guide',action:openGuide,selection:{important:true,action:`[focus:live_anchor|${openGuide}]`}})
+  ]}]
+ };
+}
 export function cursorTarget(index,large=false){const size=large?8:22,row=((index%size)+size)%size;return skinTarget(16,{x:12,y:86+row*(large?120:44),w:850,h:large?112:40},{}).offset;}
 function gridTarget(x,y,box,data){const item=skinTarget(0,box,data),offset=item.offset.split(',').map(Number);offset[0]-=x;offset[1]-=y;return{...item,layout:x+','+y+',1,1',offset:offset.join(',')};}
 const rowBox=(row,large,columns)=>columns?{x:468,y:84+row*120,w:724,h:112}:{x:12,y:86+row*(large?120:44),w:850,h:large?112:40};
