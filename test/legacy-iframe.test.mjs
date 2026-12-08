@@ -23,6 +23,7 @@ test('legacy MSX iframe answers the first request with protected Window properti
   vm.runInContext(`
     var window = globalThis;
     var frame = null;
+    Object.getOwnPropertyDescriptors = undefined;
     var originalDescriptor = Object.getOwnPropertyDescriptor;
     Object.getOwnPropertyDescriptor = function (target, property) {
       if (target === window && property === 'frame') throw Error('Protected Window property');

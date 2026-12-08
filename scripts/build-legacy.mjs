@@ -22,7 +22,9 @@ const xmlcharsPatterns = {
 
 export async function legacyBundle(options){
  // Babel can lower Unicode regex literals, but not xmlchars' runtime constructors.
- const result=await build({...options,plugins:[...(options.plugins||[]),xmlcharsPatterns],bundle:true,write:false,target:'es2015',format:'iife',minify:false});
+ // Leave object spread to Babel so esbuild does not capture descriptors
+ // before core-js has installed Object.getOwnPropertyDescriptors.
+ const result=await build({...options,plugins:[...(options.plugins||[]),xmlcharsPatterns],bundle:true,write:false,target:'esnext',format:'iife',minify:false});
  const transformed=await transformAsync(result.outputFiles[0].text,{babelrc:false,configFile:false,presets:[[presetEnv,{targets:{ie:'11'},modules:false}]],comments:false,compact:true});
  return transformed.code;
 }
