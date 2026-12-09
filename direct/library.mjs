@@ -8,15 +8,23 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<'
 const wrapFlags=(()=>{try{new RegExp('', 'u');return 'gu';}catch{return 'g';}})();
 const wrap=(value,width)=>String(value??'').trim().match(new RegExp('.{1,'+width+'}(?:\\s|$)|.{1,'+width+'}',wrapFlags))||[];
 
+function normalizePortalWrapper(value){
+ const input=String(value??'').trim();
+ return input.replace(
+  /^portal(?::|%3a){2}(?:\[|%5b)key(?::|%3a)([^\[\]\s<>"\\]{1,1024}?)(?:\]|%5d)(?=https?:\/\/)/i,
+  'portal::[key:$1]'
+ );
+}
+
 export function parsePortal(value){
- const match=/^portal::\[key:([^\[\]\s<>"\\]{1,1024})](https?:\/\/[^\s<>"\\]+)$/i.exec(String(value??'').trim());
+ const match=/^portal::\[key:([^\[\]\s<>"\\]{1,1024})](https?:\/\/[^\s<>"\\]+)$/i.exec(normalizePortalWrapper(value));
  if(!match)return null;
  const endpoint=httpUrl(match[2]);
  return endpoint&&!new URL(endpoint).search?{endpoint,key:match[1]}:null;
 }
 
 export function portalSetting(value){
- const input=String(value??'').trim();
+ const input=normalizePortalWrapper(value);
  if(parsePortal(input)||httpUrl(input))return input;
  throw Error('Вставьте персональную ссылку медиатеки portal::[key:…]http(s)://…');
 }

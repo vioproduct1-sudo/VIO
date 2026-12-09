@@ -1,5 +1,19 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {webcrypto} from 'node:crypto';
 import {newPairing,setupUrl,readFragment,encryptSetup,decryptSetup,normalizeSetup,qrSvg} from '../direct/pairing.mjs';
+import {parsePortal} from '../direct/library.mjs';
+
+test('phone setup accepts URL-escaped portal delimiters and preserves the key and endpoint',()=>{
+ const endpoint='https://portal.example/api/archive%2Fseason%20one/';
+ const key='Synthetic%2BKey';
+ const expected='portal::[key:'+key+']'+endpoint;
+ for(const prefix of ['portal::%5Bkey:', 'portal%3A%3A%5bkey%3a', 'portal::[key:']){
+  const copied=' '+prefix+key+'%5D'+endpoint+' ';
+  assert.equal(normalizeSetup({kind:'vio-setup',v:1,portal:copied}).portal,expected);
+  assert.deepEqual(parsePortal(copied),{key,endpoint});
+ }
+ assert.equal(normalizeSetup({kind:'vio-setup',v:1,portal:expected}).portal,expected);
+ assert.throws(()=>normalizeSetup({kind:'vio-setup',v:1,portal:'portal::%5Bkey:SyntheticKey%5D'}));
+});
 import {parsePlaylist,channelIds} from '../direct/playlist.mjs';import {storedCatalog} from '../direct/stored-catalog.mjs';
 import {createDirect} from '../direct/core.mjs';import {SaxesParser} from 'saxes';
 const subtle=webcrypto.subtle,random=a=>webcrypto.getRandomValues(a);
