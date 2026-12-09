@@ -3,10 +3,11 @@
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0a1019;color:#edf7fb;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
 main{max-width:560px;margin:0 auto;padding:20px 16px 40px}h1{font-size:22px;font-weight:600;margin:4px 0 4px}.logo{display:inline-block;background:#79ebce;color:#09241f;font-weight:700;border-radius:8px;padding:0 9px;margin-right:8px}
 p.lead{color:#a8bed0;margin:0 0 20px}section{background:#101b29;border:1px solid #24394b;border-radius:14px;padding:16px;margin:0 0 14px}h2{font-size:17px;font-weight:600;margin:0 0 10px}
-label{display:block;font-size:14px;color:#a8bed0;margin:12px 0 6px}input[type=text],textarea{width:100%;background:#0a1724;color:#edf7fb;border:1px solid #2a4154;border-radius:10px;padding:12px;font:inherit}textarea{min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+label{display:block;font-size:14px;color:#a8bed0;margin:12px 0 6px}input[type=text],input[type=password],textarea{width:100%;min-width:0;background:#0a1724;color:#edf7fb;border:1px solid #2a4154;border-radius:10px;padding:12px;font:inherit}textarea{min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px}
 input[type=file]{width:100%;color:#a8bed0}.hint{font-size:13px;color:#8aa0b4;margin-top:6px}.ok{color:#79ebce}.err{color:#ff9d9d}
 button{width:100%;background:#79ebce;color:#09241f;border:0;border-radius:12px;padding:15px;font-family:inherit;font-weight:600;font-size:17px;line-height:1;margin-top:6px}button:disabled{opacity:.5}
-#status{margin-top:14px;min-height:24px}.big{font-size:18px}
+#status{margin-top:14px;min-height:24px}.big{font-size:18px}#status,.hint{overflow-wrap:anywhere}
+.field-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.field-actions button{width:auto;margin:0;padding:12px;font-size:16px;line-height:1.25;color:#edf7fb;background:#1a3043}
 </style></head><body><main>
 <h1><span class="logo">V</span>Настройка телевизора</h1>
 <p class="lead" id="lead">Данные шифруются на телефоне и попадают только на ваш телевизор.</p>
@@ -25,7 +26,9 @@ button{width:100%;background:#79ebce;color:#09241f;border:0;border-radius:12px;p
 <label for="server">Сервер</label><input id="server" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="например abc123.example.com">
 <div class="hint">Если загрузили плейлист, ключ и сервер заполнятся сами.</div></section>
 <section><h2>3. Медиатека (необязательно)</h2>
-<label for="portal">Персональная ссылка медиатеки</label><input id="portal" type="password" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="portal::[key:…]https://…">
+<label for="portal">Персональная ссылка медиатеки</label><input id="portal" type="password" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="portal::[key:…]https://…" aria-describedby="portalStatus">
+<div class="field-actions"><button id="pastePortal" type="button">Вставить ссылку</button><button id="showPortal" type="button" aria-pressed="false">Показать ссылку</button></div>
+<div id="portalStatus" class="hint" role="status"></div>
 <div class="hint">Для просмотра в MSX портал должен поддерживать HTTPS и запросы из браузера.</div></section>
 <button id="send" type="submit">Отправить на телевизор</button>
 <div id="status" role="status"></div>
