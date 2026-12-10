@@ -11,8 +11,8 @@ const wrap=(value,width)=>String(value??'').trim().match(new RegExp('.{1,'+width
 function normalizePortalWrapper(value){
  const input=String(value??'').trim();
  return input.replace(
-  /^portal(?::|%3a){2}(?:\[|%5b)key(?::|%3a)([^\[\]\s<>"\\]{1,1024}?)(?:\]|%5d)(?=https?:\/\/)/i,
-  'portal::[key:$1]'
+  /^portal(?::|%3a){2}(?:\[|%5b)key(?::|%3a)([^\[\]\s<>"\\]{1,1024}?)(?:\]|%5d)(https?)(?:\\|%5c)?:\/\//i,
+  'portal::[key:$1]$2://'
  );
 }
 

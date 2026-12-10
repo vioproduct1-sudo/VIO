@@ -11,6 +11,10 @@ test('phone setup accepts URL-escaped portal delimiters and preserves the key an
   assert.equal(normalizeSetup({kind:'vio-setup',v:1,portal:copied}).portal,expected);
   assert.deepEqual(parsePortal(copied),{key,endpoint});
  }
+ for(const escape of ['\\','%5C']){
+  const copied='portal::%5Bkey:'+key+'%5D'+endpoint.replace(':',escape+':');
+  assert.equal(normalizeSetup({kind:'vio-setup',v:1,portal:copied}).portal,expected);
+ }
  assert.equal(normalizeSetup({kind:'vio-setup',v:1,portal:expected}).portal,expected);
  assert.throws(()=>normalizeSetup({kind:'vio-setup',v:1,portal:'portal::%5Bkey:SyntheticKey%5D'}));
 });
