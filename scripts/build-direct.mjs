@@ -8,6 +8,11 @@ const base=(process.env.VIO_PUBLIC_URL||officialBase).replace(/\/$/,'');
 const defaultRelay=base===officialBase?'https://vio-relay.vioproduct1.workers.dev':'';
 const define={VIO_RELAY_URL:JSON.stringify(process.env.VIO_RELAY_URL??defaultRelay)};
 await mkdir('_site/msx',{recursive:true});await mkdir('_site/vendor',{recursive:true});await cp('server/catalog','_site/catalog',{recursive:true});
+try {
+ await cp('vio-play','_site/vio-play',{recursive:true});
+} catch (error) {
+ if (error.code !== 'ENOENT') throw error;
+}
 await writeFile('_site/interaction.js',await legacyBundle({entryPoints:['direct/interaction.mjs'],define}));
 await writeFile('_site/setup.js',await legacyBundle({entryPoints:['direct/setup-page.mjs'],define}));{let html=await readFile('web/setup.html','utf8');html=html.replace('./setup.js','./setup.js?v='+buildTag);await writeFile('_site/setup.html',html);}
 await copyFile('web/vendor-notices/QRCODE-LICENSE.txt','_site/vendor/QRCODE-LICENSE.txt');
