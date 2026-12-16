@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="574" height="116" viewBox="0 0 287 58" role="img" aria-labelledby="name">
+  <title id="name">VIO PLAY</title>
+  <g transform="translate(-7 -4) scale(.62)">
+    <path fill="#142641" stroke="#688DB1" stroke-width="1.5" d="M12 30Q12 12 30 12H78Q96 12 96 30V78Q96 96 78 96H30Q12 96 12 78Z"/>
+    <path fill="#263F61" d="M13 51V30Q13 13 30 13H78Q95 13 95 30V42Q56 22 13 51Z"/>
+    <path fill="#8BB3FF" d="M25 33H40L56 68L49 78Z"/>
+    <path fill="#83F2D5" d="M66 32H82L62 78H49Z"/>
+    <path fill="#EBF6FF" d="M50 30L62 37L50 44Z"/>
+  </g>
+  <path fill="#EFF7FF" fill-rule="evenodd" transform="translate(67 10)"
+    d="M0 0H9L20 29L31 0H40L24 39H16ZM49 0H58V39H49ZM86 0C97 0 105 8 105 19.5S97 39 86 39S67 31 67 19.5S75 0 86 0ZM86 8C80 8 76 12 76 19.5S80 31 86 31S96 27 96 19.5S92 8 86 8Z"/>
+  <g id="play-badge" transform="translate(185 12)">
+    <path fill="#83F2D5" d="M10 0H88Q98 0 98 10V24Q98 34 88 34H10Q0 34 0 24V10Q0 0 10 0Z"/>
+    <path fill="#142641" fill-rule="evenodd" d="M10 8L24 17L10 26ZM32 9H40Q47 9 47 15Q47 21 40 21H36V25H32ZM36 13V17H40Q43 17 43 15Q43 13 40 13ZM50 9H54V21H62V25H50ZM69 9H73L80 25H75.5L74.3 22H67.7L66.5 25H62ZM69.1 18.5H72.9L71 13.8ZM78 9H83L86 15L89 9H94L88 19V25H84V19Z"/>
+  </g>
+</svg>

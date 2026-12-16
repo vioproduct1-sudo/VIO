@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>VIO PLAY</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand"><img src="vio-logo.svg" alt="VIO PLAY"></div>
+      <nav id="mainNav" class="nav">
+        <button id="openVoice" class="voice-nav focusable" type="button" aria-label="Микрофон"><span class="mic-icon" aria-hidden="true"></span></button>
+        <button class="nav-item focusable active" data-view="tv">Телеканалы</button>
+        <button class="nav-item focusable" data-view="movies">Фильмы</button>
+        <button class="nav-item focusable" data-view="series">Сериалы</button>
+        <button class="nav-item focusable" data-view="search">Поиск</button>
+        <button class="nav-item focusable" data-view="history">История</button>
+        <button class="nav-item focusable" data-view="preferences">Настройки</button>
+      </nav>
+      <div id="clock" class="clock">--:--</div>
+    </header>
+
+    <main id="view-tv" class="view active-view">
+      <aside class="sidebar">
+        <div class="source-tabs"><button id="sourceIedem" class="source-tab focusable selected">iEdem</button><button id="sourceTvTeam" class="source-tab focusable">TV.Team</button></div>
+        <button id="sourceFavorites" class="source-tab favorites-tab focusable">★ Избранное</button>
+        <div class="category-header"><h2 id="categoryLabel">Категории</h2><button id="manageFavorites" class="favorites-manage focusable">Править</button></div>
+        <div id="categoryList" class="category-list"></div>
+      </aside>
+      <section class="channels-panel">
+        <div class="section-title">
+          <div>
+            <span class="eyebrow">ПРЯМОЙ ЭФИР</span>
+            <h1 id="channelHeading">Все каналы</h1>
+          </div>
+          <div class="channel-pager" role="group" aria-label="Перелистывание каналов">
+            <button id="channelPageBack" class="focusable" type="button" aria-label="На экран каналов назад" title="На экран каналов назад">▲</button>
+            <button id="channelPageForward" class="focusable" type="button" aria-label="На экран каналов вперёд" title="На экран каналов вперёд">▼</button>
+            <div id="channelCount" class="count">0</div>
+          </div>
+        </div>
+        <div id="channelList" class="channel-list"></div>
+      </section>
+      <section class="now-panel">
+        <div class="now-card">
+          <div id="previewWrap" class="preview-wrap"><div id="previewPlaceholder" class="preview-placeholder"><div id="nowLogo" class="now-logo fallback">VIO</div><span id="previewStatus">Выберите канал и нажмите OK</span></div></div>
+          <div class="now-copy"><h2 id="nowTitle">Добавьте IPTV-плейлист</h2><p id="nowGroup">Настройки → Плейлисты</p><p id="nowProgram">Программа передач появится здесь</p><p id="programTime"></p><div class="program-progress"><span id="programProgress"></span></div><p id="nextProgram" class="next-program"></p><p id="afterNextProgram" class="next-program"></p><button id="playCurrent" class="primary focusable" disabled>Включить предпросмотр</button><button id="openArchive" class="secondary focusable" disabled>Архив передач</button></div>
+        </div>
+        <div class="help-row" aria-label="Цветные кнопки пульта"><span><i class="remote-dot red"></i>Телеканалы</span><span><i class="remote-dot green"></i>Фильмы</span><span><i class="remote-dot yellow"></i>В избранное</span><span><i class="remote-dot blue"></i>Поиск</span></div>
+      </section>
+    </main>
+
+    <main id="view-movies" class="view">
+      <section class="wide-panel search-panel">
+        <div class="section-title"><div><span class="eyebrow">МЕДИАТЕКА VIO</span><h1 id="moviesHeading">Фильмы</h1></div><div id="moviesCount" class="count">0</div></div>
+        <div id="moviesCategories" class="library-categories"></div>
+        <div class="search-results library-results">
+          <div class="search-table" role="table" aria-label="Фильмы медиатеки">
+            <div class="search-line search-table-head" role="row"><span role="columnheader">Название</span><span role="columnheader">Характеристики</span><span role="columnheader">Описание</span></div>
+            <div id="moviesGrid" class="search-rows" role="rowgroup"></div>
+          </div>
+          <aside id="moviesDetails" class="search-details" tabindex="-1" aria-label="Подробности">
+            <img id="moviesPoster" class="details-poster" alt="" hidden>
+            <div class="details-content">
+              <h2 id="moviesDetailsTitle">Подробности</h2>
+              <p id="moviesDescription">Выберите строку в таблице</p>
+              <h3 id="moviesSeriesTitle" hidden></h3>
+              <p id="moviesSeriesDescription" hidden></p>
+              <dl id="moviesFacts"></dl>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <main id="view-series" class="view">
+      <section class="wide-panel search-panel">
+        <div class="section-title"><div><span class="eyebrow">МЕДИАТЕКА VIO</span><h1 id="seriesHeading">Сериалы</h1></div><div id="seriesCount" class="count">0</div></div>
+        <div id="seriesCategories" class="library-categories"></div>
+        <div class="search-results library-results">
+          <div class="search-table" role="table" aria-label="Сериалы медиатеки">
+            <div class="search-line search-table-head" role="row"><span role="columnheader">Название</span><span role="columnheader">Характеристики</span><span role="columnheader">Описание</span></div>
+            <div id="seriesGrid" class="search-rows" role="rowgroup"></div>
+          </div>
+          <aside id="seriesDetails" class="search-details" tabindex="-1" aria-label="Подробности">
+            <img id="seriesPoster" class="details-poster" alt="" hidden>
+            <div class="details-content">
+              <h2 id="seriesDetailsTitle">Подробности</h2>
+              <p id="seriesDescription">Выберите строку в таблице</p>
+              <h3 id="seriesSeriesTitle" hidden></h3>
+              <p id="seriesSeriesDescription" hidden></p>
+              <dl id="seriesFacts"></dl>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <main id="view-search" class="view">
+      <section class="wide-panel search-panel">
+        <div class="search-bar"><input id="searchInput" class="focusable" type="search" enterkeyhint="search" aria-label="Поиск по каналам и медиатеке" placeholder="Название канала, фильма или сериала"><button id="searchButton" class="primary focusable">Найти</button><div class="search-scopes" role="group" aria-label="Где искать"><button id="searchAll" class="secondary focusable" aria-pressed="true">Везде</button><button id="searchChannels" class="secondary focusable" aria-pressed="false">Каналы</button><button id="searchMedia" class="secondary focusable" aria-pressed="false">Медиатека</button></div><div id="searchCount" class="count" aria-live="polite">0</div></div>
+        <div class="search-results">
+          <div class="search-table" role="table" aria-label="Результаты поиска">
+            <div class="search-line search-table-head" role="row"><span role="columnheader">Название</span><span id="searchMetaHeading" role="columnheader">Характеристики</span><span id="searchDescriptionHeading" role="columnheader">Описание</span></div>
+            <div id="searchGrid" class="search-rows" role="rowgroup"></div>
+          </div>
+          <aside id="searchDetails" class="search-details" tabindex="-1" aria-label="Подробности результата">
+            <img id="searchPoster" class="details-poster" alt="" hidden>
+            <div class="details-content">
+              <h2 id="searchDetailsTitle">Подробности</h2>
+              <p id="searchDescription">Выберите строку в таблице</p>
+              <h3 id="searchSeriesTitle" hidden></h3>
+              <p id="searchSeriesDescription" hidden></p>
+              <dl id="searchFacts"></dl>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <main id="view-history" class="view">
+      <section class="wide-panel history-panel">
+        <div class="section-title"><div><span class="eyebrow">МЕДИАТЕКА VIO</span><h1 id="historyHeading">История просмотра</h1></div><div id="historyCount" class="count">0</div></div>
+        <div class="library-categories"><button id="historyResume" class="library-category focusable">Продолжить</button><button id="historyAll" class="library-category focusable">Вся история</button></div>
+        <div id="historyGrid" class="history-list" aria-label="Записи истории"></div>
+      </section>
+    </main>
+
+    <main id="view-archive" class="view">
+      <section class="wide-panel archive-panel">
+        <div class="section-title"><div><span class="eyebrow">АРХИВ ПЕРЕДАЧ</span><h1 id="archiveHeading">Архив</h1></div><button id="archiveClose" class="secondary focusable">К телеканалам</button></div>
+        <div id="archiveGrid" class="archive-list"></div>
+      </section>
+    </main>
+
+    <main id="view-preferences" class="view">
+      <section class="wide-panel settings-wrap">
+        <div class="section-title"><h1>Настройки</h1><span class="version">webOS 3.5 · VIO PLAY 1.4.40</span></div>
+        <div class="preferences-layout">
+          <div class="settings-card">
+            <h2>Оформление</h2>
+            <div id="stylesList">
+              <button class="focusable" data-theme="vio-premium">Purple Premium</button>
+              <button class="focusable" data-theme="vio-purple">Фиолетовое</button>
+              <button class="focusable" data-theme="vio-classic">Классическое</button>
+              <button class="focusable" data-theme="vio-graphite">Графит</button>
+              <button class="focusable" data-theme="vio-magic">VIO Magic</button>
+            </div>
+            <label class="check"><input id="lightMode" class="focusable" type="checkbox"> Облегчённый режим</label>
+          </div>
+          <div class="settings-card">
+            <h2>Обновления</h2>
+            <button id="checkUpdates" class="primary focusable">Проверить обновления</button>
+            <h2>Общие настройки</h2>
+            <p>Подписки, медиатека, воспроизведение и доступ к каналам 18+</p>
+            <button id="openGeneral" class="secondary focusable">Открыть по PIN</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <main id="view-settings" class="view">
+      <section class="wide-panel settings-wrap">
+        <div class="section-title"><div><span class="eyebrow">СИСТЕМА</span><h1>Общие настройки</h1></div><div><button id="openQrSetup" class="primary focusable qr-open">Телефон / компьютер · QR</button></div></div>
+        <div class="settings-columns three">
+          <div class="settings-card">
+            <h2>Телеканалы iEdem</h2>
+            <label>Ключ из раздела «Доступ»<input id="iedemKey" class="focusable" type="password" placeholder="Ключ iEdem"></label>
+            <label>Сервер потоков<input id="iedemServer" class="focusable" type="text" placeholder="099b1e18.edemist.com"></label>
+            <label>Общий сервер VIO (необязательно)<input id="vioServer" class="focusable" type="url" placeholder="http://NAS:8088"></label>
+            <label>TV.Team · токен или HTTPS M3U<input id="tvTeamAccess" class="focusable" type="text" placeholder="Токен или ссылка из кабинета"></label>
+            <div class="button-pair"><button id="saveIedem" class="primary focusable">Открыть iEdem</button><button id="saveTvTeam" class="primary focusable">Открыть TV.Team</button></div>
+            <p class="hint">Если указан общий сервер, каналы и EPG берутся из его /api/channels. Иначе используется оригинальный каталог VIO: 2543 канала.</p>
+          </div>
+          <div class="settings-card">
+            <h2>Медиатека</h2>
+            <label>Персональная ссылка из кабинета<textarea id="mediaPortal" class="focusable" rows="4" placeholder="portal::[key:…]https://…/api/v1/"></textarea></label>
+            <button id="savePortal" class="primary focusable">Подключить медиатеку</button>
+            <p class="hint">Категории, фильмы, сериалы и поиск загружаются напрямую из медиатеки.</p>
+            <h2 class="sort-heading">Порядок телеканалов</h2>
+            <div class="sort-options" role="group" aria-label="Порядок телеканалов"><button class="focusable" data-channel-order="provider">Как есть</button><button class="focusable" data-channel-order="alphabet">По алфавиту</button><button class="focusable" data-channel-order="relevance">Релевантные</button></div>
+            <p class="hint">Релевантные: избранное, затем недавние просмотры.</p>
+          </div>
+          <div class="settings-card">
+            <h2>Воспроизведение</h2>
+            <label>Формат потока<select id="streamFormat" class="focusable"><option value="auto">Авто</option><option value="hls">HLS / M3U8</option><option value="mpegts">MPEG-TS</option><option value="mp4">MP4</option></select></label>
+            <label class="check"><input id="fallbackEnabled" class="focusable" type="checkbox"> Повтор без MIME при ошибке</label>
+            <label class="check"><input id="autoplayEnabled" class="focusable" type="checkbox"> Автозапуск выбранного канала</label>
+            <label class="check"><input id="adultEnabled" class="focusable" type="checkbox"> Разрешить каналы 18+</label>
+            <label class="check"><input id="sideClockEnabled" class="focusable" type="checkbox"> Всегда показывать часы справа</label>
+            <label>Вид часов<select id="sideClockStyle" class="focusable"><option value="transparent">Прозрачный</option><option value="white">Белый</option><option value="gray">Серый</option></select></label>
+            <button id="savePlayback" class="secondary focusable">Сохранить</button>
+            <button id="clearData" class="secondary danger focusable">Сбросить подключение</button>
+          </div>
+        </div>
+        <div class="diagnostics">
+          <span id="statusDot" class="status-dot"></span><span id="statusText">Готово</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="sideClock" class="side-clock" aria-label="Время" hidden></div>
+  <video id="video" playsinline></video>
+  <div id="playerOverlay" class="player-overlay" tabindex="-1">
+    <div id="playerHud" class="player-hud">
+      <div><span id="playerLive" class="live-badge"><span></span> В ЭФИРЕ</span><h2 id="playerTitle">VIO</h2><p id="playerMeta"></p><p id="playerDescription" class="player-description" hidden></p><p id="playerTime"></p><div id="playbackTrack" hidden><span></span></div><p id="playerHelp"></p></div>
+      <div class="player-actions"><button id="playerRewind" class="focusable">−15 с</button><button id="playerForward" class="focusable">+15 с</button><button id="playerRetry" class="focusable">Повторить</button><button id="playerClose" class="focusable">Закрыть</button></div>
+    </div>
+    <div id="playerMessage" class="player-message"></div>
+    <div id="nextEpisodeCountdown" class="next-episode-countdown" hidden></div>
+    <div id="playerLockStatus" class="player-lock-status" role="status" hidden>Защита от детей</div>
+  </div>
+
+
+  <div id="toast" class="toast"></div>
+  <div id="favoritesDialog" class="favorites-overlay">
+    <section class="favorites-dialog" role="dialog" aria-modal="true" aria-labelledby="favoritesDialogTitle">
+      <header><h2 id="favoritesDialogTitle">Разделы избранного</h2><button id="favoritesDialogClose" class="secondary focusable">Закрыть</button></header>
+      <p id="favoritesDialogHint"></p>
+      <div id="favoritesDialogRows" class="favorites-dialog-list"></div>
+    </section>
+  </div>
+  <div id="settingsPin" class="pin-overlay">
+    <section class="pin-dialog" role="dialog" aria-labelledby="pinHeading" aria-modal="true">
+      <h2 id="pinHeading">PIN для настроек</h2>
+      <p id="pinPrompt" aria-live="polite">Введите четыре цифры</p>
+      <div id="pinDigits" class="pin-digits" aria-hidden="true">○ ○ ○ ○</div>
+      <div id="pinKeypad" class="pin-keypad"></div>
+      <div class="pin-actions"><button id="pinCancel" class="secondary focusable">Назад</button><button id="pinErase" class="secondary focusable">Стереть</button></div>
+    </section>
+  </div>
+  <div id="qrOverlay" class="qr-overlay">
+    <div class="qr-panel">
+      <div class="qr-copy"><span class="eyebrow">БЫСТРОЕ ПОДКЛЮЧЕНИЕ</span><h1>Настройка с телефона или компьютера</h1><ol><li>Телефон: наведите камеру на QR-код</li><li>Компьютер: откройте персональную ссылку ниже</li><li>Введите iEdem, TV.Team и медиатеку</li><li>Нажмите «Отправить на телевизор»</li></ol><div class="computer-link"><span>Персональная ссылка для компьютера</span><div id="pairUrl">Создаём ссылку…</div></div><p id="qrStatus">Создаём защищённый код…</p><div class="button-pair"><button id="newQrCode" class="secondary focusable">Новый код</button><button id="closeQrSetup" class="secondary focusable">Закрыть</button></div></div>
+      <div class="qr-box"><div id="qrCode"></div><div id="qrTimer">10:00</div></div>
+    </div>
+  </div>
+  <div id="voiceDialog" class="voice-overlay">
+    <section class="voice-panel" role="dialog" aria-modal="true" aria-labelledby="voiceHeading">
+      <h1 id="voiceHeading">Голосовой помощник</h1>
+      <label for="voiceCommand">Команда</label>
+      <input id="voiceCommand" class="focusable" type="text" lang="ru" maxlength="160" placeholder="Например, найди Аватар">
+      <p id="voiceStatus" role="status"></p>
+      <p>«Включи пятый канал», «Найди канал НТВ», «Включи фильм», «Включи сериал»</p>
+      <div class="button-pair"><button id="voiceListen" class="secondary focusable" hidden>Повторить диктовку</button><button id="runVoiceCommand" class="primary focusable">Выполнить</button><button id="closeVoice" class="secondary focusable">Закрыть</button></div>
+    </section>
+  </div>
+  <script src="qrcode.js"></script>
+  <script src="sax.js"></script>
+  <script src="pako_inflate.es5.min.js"></script>
+  <script src="guide-parser.js"></script>
+  <script src="viewing.js"></script>
+  <script src="favorite-lists.js"></script>
+  <script src="guide.js"></script>
+  <script src="voice.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "id": "com.vio.webos",
+  "version": "1.4.40",
+  "vendor": "VIO",
+  "type": "web",
+  "main": "index.html",
+  "title": "VIO PLAY",
+  "icon": "vio-launcher-80.png",
+  "largeIcon": "vio-launcher-130.png",
+  "iconColor": "#211835",
+  "backgroundColor": "#090b18",
+  "allowCrossDomain": true,
+  "requiredACG": [],
+  "transparent": false,
+  "requiredMemory": 64,
+  "disableBackHistoryAPI": true
+}
