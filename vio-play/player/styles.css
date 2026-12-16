@@ -385,3 +385,7 @@ body {-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .now-copy p {margin:2px 0;line-height:22px}
 .now-copy .program-progress {margin:6px 0}
 .now-copy button,.now-copy #openArchive {margin-top:7px;vertical-align:top}
+
+#languageSwitch + h2, #checkUpdates + h2 {margin-top:30px}
+html[lang=et] .nav-item {min-width:150px;padding:0 16px}
+html[lang=et] .help-row {font-size:17px}

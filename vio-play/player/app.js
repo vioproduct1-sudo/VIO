@@ -305,7 +305,7 @@
   function parsePortal(value) {
     var match = /^portal::\[key:([^\[\]\s<>"\\]{1,1024})\](https?:\/\/[^\s<>"\\]+)$/i.exec(normalizePortalLink(value));
     if (!match || /[?]/.test(match[2])) return null;
-    return { key: match[1], endpoint: match[2] };
+    return { key: match[1], endpoint: match[2].replace(/^http:\/\/([a-z0-9.-]+\.sssilkasin\.com\/)/i, 'https://$1') };
   }
   function portalRequest(params, callback) {
     var access = state.portal || parsePortal(config.portal);
@@ -427,7 +427,7 @@
       return {
         id: row.id || 'vio_' + index, name: row.name || 'Канал', category: row.category || 'Общие',
         logo: row.logo || '', number: row.number || index + 1, epgId: row.epgId || '',
-        url: config.key ? 'http://' + server + '/iptv/' + encodeURIComponent(config.key) + '/' + row.streamPath : ''
+        url: config.key ? 'https://' + server + '/iptv/' + encodeURIComponent(config.key) + '/' + row.streamPath : ''
       };
     });
     catalogUpdated('iedem', 'iEdem · каталог VIO');
@@ -1010,6 +1010,7 @@
   function channelAllowed(channel) { return !viewing.isUkrainian(channel) && (config.adultEnabled || !viewing.isAdult(channel)); }
   function activateChannel(channel) { if (!channel || !channelAllowed(channel)) return; if (state.previewChannel === channel) openPlayer(channel, 'tv'); else startPreview(channel); }
   function setVideoSource(video, url, raw) {
+    if (location.protocol === 'https:') url = url.replace(/^http:\/\//i, 'https://');
     var type = raw ? '' : mimeFor(url); video.pause(); video.removeAttribute('src'); while (video.firstChild) video.removeChild(video.firstChild);
     if (type) {
       var source = document.createElement('source');
@@ -2137,10 +2138,10 @@
       if (kind === 'preferences') {
         var controls = Array.prototype.slice.call($('view-preferences').querySelectorAll('.focusable'));
         var at = controls.indexOf(current);
-        var right = current === $('checkUpdates') || current === $('openGeneral');
-        if (direction === 'right' && !right) focusControl($('checkUpdates'));
+        var right = current === $('languageSwitch') || current === $('checkUpdates') || current === $('openGeneral');
+        if (direction === 'right' && !right) focusControl($('languageSwitch'));
         else if (direction === 'left' && right) focusViewContent();
-        else if (direction === 'up') focusControl(at <= 0 || current === $('checkUpdates') ? activeNav() : controls[at - 1]);
+        else if (direction === 'up') focusControl(at <= 0 || current === $('languageSwitch') ? activeNav() : controls[at - 1]);
         else if (direction === 'down' && controls[at + 1]) focusControl(controls[at + 1]);
         return;
       }
@@ -2462,7 +2463,30 @@
     }, false);
   }
 
+  function initLanguage() {
+    var et = store.getItem('vio.msx.language') === 'et';
+    $('languageSwitch').textContent = et ? 'Русский' : 'Eesti';
+    $('languageSwitch').onclick = function(){store.setItem('vio.msx.language',et?'ru':'et');location.reload();};
+    if (!et) return;
+    document.documentElement.lang = 'et';
+    var dict = {"Телеканалы":"Telekanalid","Фильмы":"Filmid","Сериалы":"Sarjad","Поиск":"Otsing","История":"Ajalugu","Настройки":"Seaded","Микрофон":"Mikrofon","★ Избранное":"★ Lemmikud","Избранное":"Lemmikud","Категории":"Kategooriad","Править":"Muuda","ПРЯМОЙ ЭФИР":"OTSE","Все каналы":"Kõik kanalid","Общие":"Üldkanalid","Новости":"Uudised","Кино":"Filmid","Спорт":"Sport","Детские":"Lastele","Музыка":"Muusika","Познавательные":"Haridus","Развлекательные":"Meelelahutus","Региональные":"Piirkondlikud","Перелистывание каналов":"Kanalite sirvimine","На экран каналов назад":"Eelmine leht","На экран каналов вперёд":"Järgmine leht","Цветные кнопки пульта":"Puldi värvinupud","Введите четыре цифры":"Sisesta neli numbrit","В избранное":"Lisa lemmikuks","В ЭФИРЕ":"OTSE","Выберите канал и нажмите OK":"Vali kanal ja vajuta OK","Включить предпросмотр":"Eelvaade","На весь экран":"Täisekraan","Архив передач":"Saadete arhiiv","Архив":"Arhiiv","Загружаем эфир…":"Saate laadimine…","Загружаем телепрограмму…":"Telekava laadimine…","Для канала нет телепрограммы":"Telekava puudub","Нет изображения. Нажмите OK для полного экрана":"Pilt puudub. Vajuta OK täisekraani avamiseks","Не удалось воспроизвести поток. Попробуйте другой канал или формат в настройках.":"Esitus ebaõnnestus. Proovi teist kanalit või muuda seadetes vormingut.","Восстанавливаем соединение…":"Ühenduse taastamine…","Добавьте IPTV-плейлист":"Lisa IPTV esitusloend","Программа передач появится здесь":"Siia ilmub telekava","Настройки → Плейлисты":"Seaded → Esitusloendid","МЕДИАТЕКА VIO":"VIO MEEDIAKOGU","Медиатека":"Meediakogu","Фильмы медиатеки":"Meediakogu filmid","Сериалы медиатеки":"Meediakogu sarjad","Выберите строку в таблице":"Vali tabelist rida","Название":"Pealkiri","Характеристики":"Andmed","Описание":"Kirjeldus","Подробности":"Üksikasjad","Найти":"Otsi","Поиск по каналам и медиатеке":"Otsi kanalitest ja meediakogust","Название канала, фильма или сериала":"Kanali, filmi või sarja nimi","Где искать":"Kust otsida","Везде":"Kõikjalt","Каналы":"Kanalid","Результаты поиска":"Otsingutulemused","Подробности результата":"Tulemuse andmed","История просмотра":"Vaatamisajalugu","Записи истории":"Ajaloo kirjed","Продолжить":"Jätka","Продолжить просмотр":"Jätka vaatamist","Вся история":"Kogu ajalugu","Назад":"Tagasi","К телеканалам":"Kanalite juurde","СИСТЕМА":"SÜSTEEM","Оформление":"Kujundus","Фиолетовое":"Lilla","Классическое":"Klassikaline","Графит":"Grafiit","Облегчённый режим":"Lihtrežiim","Обновления":"Uuendused","Проверить обновления":"Kontrolli uuendusi","Общие настройки":"Üldseaded","Подписки, медиатека, воспроизведение и доступ к каналам 18+":"Tellimused, meediakogu, taasesitus ja 18+ kanalid","Открыть по PIN":"Ava PIN-koodiga","PIN для настроек":"Seadete PIN-kood","Стереть":"Kustuta","Телефон / компьютер · QR":"Telefon / arvuti · QR","Телеканалы iEdem":"iEdemi kanalid","Ключ из раздела «Доступ»":"Võti jaotisest „Juurdepääs“","Ключ iEdem":"iEdemi võti","Сервер потоков":"Voogedastusserver","Общий сервер VIO (необязательно)":"VIO ühine server (valikuline)","TV.Team · токен или HTTPS M3U":"TV.Team · pääsukood või HTTPS M3U","Токен или ссылка из кабинета":"Pääsukood või konto link","Открыть iEdem":"Ava iEdem","Открыть TV.Team":"Ava TV.Team","Если указан общий сервер, каналы и EPG берутся из его /api/channels. Иначе используется оригинальный каталог VIO: 2543 канала.":"Ühise serveri korral laaditakse kanalid ja telekava sellelt serverilt. Muidu kasutatakse VIO kataloogi.","Персональная ссылка из кабинета":"Isiklik link kontolt","Подключить медиатеку":"Ühenda meediakogu","Категории, фильмы, сериалы и поиск загружаются напрямую из медиатеки.":"Kategooriad, filmid, sarjad ja otsing laaditakse otse meediakogust.","Порядок телеканалов":"Kanalite järjestus","Как есть":"Algne","По алфавиту":"Tähestiku järgi","Релевантные":"Olulisuse järgi","Релевантные: избранное, затем недавние просмотры.":"Esmalt lemmikud, seejärel hiljuti vaadatud kanalid.","Воспроизведение":"Taasesitus","Формат потока":"Voo vorming","Авто":"Automaatne","Повтор без MIME при ошибке":"Vea korral proovi ilma MIME-tüübita","Автозапуск выбранного канала":"Käivita valitud kanal automaatselt","Разрешить каналы 18+":"Luba 18+ kanalid","Всегда показывать часы справа":"Kuva kell alati paremal","Вид часов":"Kella välimus","Время":"Kellaaeg","Прозрачный":"Läbipaistev","Белый":"Valge","Серый":"Hall","Сохранить":"Salvesta","Сбросить подключение":"Lähtesta ühendus","Защита от детей":"Lapselukk","БЫСТРОЕ ПОДКЛЮЧЕНИЕ":"KIIRÜHENDUS","Настройка с телефона или компьютера":"Seadistamine telefonist või arvutist","Телефон: наведите камеру на QR-код":"Telefonis suuna kaamera QR-koodile","Компьютер: откройте персональную ссылку ниже":"Arvutis ava allolev isiklik link","Введите iEdem, TV.Team и медиатеку":"Sisesta iEdemi, TV.Teami ja meediakogu andmed","Нажмите «Отправить на телевизор»":"Vajuta „Saada telerisse“","Создаём защищённый код…":"Turvakoodi loomine…","Создаём ссылку…":"Lingi loomine…","Новый код":"Uus kood","Персональная ссылка для компьютера":"Isiklik link arvutile","Закрыть":"Sulge","Разделы избранного":"Lemmikute kaustad","Голосовой помощник":"Häälassistent","Команда":"Käsk","Повторить диктовку":"Dikteeri uuesti","Выполнить":"Käivita","Готово":"Valmis","Повторить":"Proovi uuesti","+15 с":"+15 s","−15 с":"−15 s","Загружаем разделы медиатеки…":"Meediakogu laadimine…","Медиатека подключена":"Meediakogu on ühendatud","Сеть недоступна":"Võrk pole saadaval","Тип":"Tüüp","Год":"Aasta","Длительность":"Kestus","Видео":"Video","Сериал":"Sari","Фильм":"Film","Пауза":"Paus","Смотреть":"Vaata","С начала":"Algusest","Следующая серия":"Järgmine osa","Неверный PIN":"Vale PIN-kood","В этой категории нет каналов":"Selles kategoorias pole kanaleid","Ничего не найдено":"Tulemusi ei leitud","Загрузка…":"Laadimine…","Выберите канал и нажмите жёлтую кнопку":"Vali kanal ja vajuta kollast nuppu"};
+    function translate(s) {
+      var t = s.trim();
+      if (Object.prototype.hasOwnProperty.call(dict,t)) return s.replace(t,dict[t]);
+      return s.replace(/^Сейчас в эфире · /,'Praegu · ').replace(/^Далее · /,'Järgmisena · ').replace(/(\d+) мин($| · )/g,'$1 min$2').replace(/^Следующая серия через (\d+).*/,'Järgmine osa algab $1 s pärast');
+    }
+    function visit(n) {
+      if(n.nodeType===3){var a=n.nodeValue,b=translate(a);if(a!==b)n.nodeValue=b;return;}
+      if(n.nodeType!==1 || /^(SCRIPT|TEXTAREA|STYLE|VIDEO|SVG)$/.test(n.tagName))return;
+      if(n.tagName==='OPTION'&&!n.hasAttribute('value'))n.value=n.textContent;
+      ['placeholder','title','aria-label'].forEach(function(k){var v=n.getAttribute(k);if(v&&v!==translate(v))n.setAttribute(k,translate(v));});
+      for(var c=n.firstChild;c;c=c.nextSibling)visit(c);
+    }
+    visit($('msxStage'));
+    new MutationObserver(function(changes){changes.forEach(function(m){if(m.type==='characterData')visit(m.target);else for(var i=0;i<m.addedNodes.length;i++)visit(m.addedNodes[i]);});}).observe($('msxStage'),{childList:true,subtree:true,characterData:true});
+  }
   function init() {
+    initLanguage();
     bind(); fillSettings(); applyTheme(); clock(); setInterval(clock, 30000); state.portal = parsePortal(config.portal); state.source = config.source;
     setTimeout(function () { checkUpdates(false); }, 2000);
     try { var savedTeam = JSON.parse(store.getItem('vio.webos.tvteamCatalog') || 'null'); if (Array.isArray(savedTeam)) state.tvTeamChannels = savedTeam; } catch (e) {}
