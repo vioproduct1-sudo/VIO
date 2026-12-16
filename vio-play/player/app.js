@@ -2,6 +2,26 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
+  // MSX exposes different CSS viewport sizes even on 16:9 panels.
+  var stageScale = 1;
+  function fitStage() {
+    var stage = $('msxStage'), w = window.innerWidth || document.documentElement.clientWidth;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    if (!stage || !w || !h) return;
+    stageScale = Math.min(w / 1920, h / 1080);
+    stage.style.left = (w - stageScale * 1920) / 2 + 'px';
+    stage.style.top = (h - stageScale * 1080) / 2 + 'px';
+    stage.style.webkitTransform = stage.style.transform = 'scale(' + stageScale + ')';
+  }
+  fitStage();
+  window.addEventListener('resize', fitStage);
+  window.addEventListener('pageshow', fitStage);
+  document.addEventListener('visibilitychange', fitStage);
+  function stageRect(element) {
+    var box = element.getBoundingClientRect(), stage = $('msxStage').getBoundingClientRect();
+    return {left:(box.left-stage.left)/stageScale,top:(box.top-stage.top)/stageScale,
+      width:box.width/stageScale,height:box.height/stageScale};
+  }
   var store = window.localStorage;
   var viewing = window.VIOViewing;
   var favoriteLists = window.VIOFavoriteLists;
@@ -1037,7 +1057,7 @@
     playPreview(false);
   }
   function layoutVideo(mode) {
-    var video = $('video'), rect = mode === 'preview' ? $('previewWrap').getBoundingClientRect() : null;
+    var video = $('video'), rect = mode === 'preview' ? stageRect($('previewWrap')) : null;
     video.className = mode + '-video';
     video.style.left = rect ? Math.round(rect.left) + 'px' : '0';
     video.style.top = rect ? Math.round(rect.top) + 'px' : '0';
@@ -2168,10 +2188,10 @@
     var list = focusList(element);
     if (list) {
       var row = element.getBoundingClientRect(), box = list.getBoundingClientRect();
-      if (row.bottom > box.bottom - 6) list.scrollTop += row.bottom - box.bottom + 6;
-      else if (row.top < box.top + 6) list.scrollTop += row.top - box.top - 6;
-      if (row.right > box.right - 6) list.scrollLeft += row.right - box.right + 6;
-      else if (row.left < box.left + 6) list.scrollLeft += row.left - box.left - 6;
+      if (row.bottom > box.bottom - 6 * stageScale) list.scrollTop += (row.bottom - box.bottom + 6 * stageScale) / stageScale;
+      else if (row.top < box.top + 6 * stageScale) list.scrollTop += (row.top - box.top - 6 * stageScale) / stageScale;
+      if (row.right > box.right - 6 * stageScale) list.scrollLeft += (row.right - box.right + 6 * stageScale) / stageScale;
+      else if (row.left < box.left + 6 * stageScale) list.scrollLeft += (row.left - box.left - 6 * stageScale) / stageScale;
     }
     element.focus();
     pinViewport();
