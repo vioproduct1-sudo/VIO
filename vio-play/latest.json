@@ -1,17 +1,17 @@
 {
   "android": {
     "package": "app.vio.lgstyle",
-    "version": "1.4.42",
-    "versionCode": 10442,
-    "file": "VIO-PLAY-Android-TV-1.4.42.apk",
-    "size": 17002261,
-    "sha256": "da71987f350e0e73475caa84496ef0ef877a82f46c83323ec2a2b117433a4ede"
+    "version": "1.4.43",
+    "versionCode": 10443,
+    "file": "VIO-PLAY-Android-TV-1.4.43.apk",
+    "size": 20623188,
+    "sha256": "2c8ac1e0b0f73aec71d725162852809389b2fc1893a0f3d267da4b6c19cdc267"
   },
   "webos": {
     "package": "com.vio.webos",
-    "version": "1.4.42",
-    "file": "com.vio.webos_1.4.42_all.ipk",
-    "size": 11901812,
-    "sha256": "e8fa859728e1184e38efc03fbdcac545ba2d71f2607f2694ea92256fd37a76eb"
+    "version": "1.4.43",
+    "file": "com.vio.webos_1.4.43_all.ipk",
+    "size": 15469992,
+    "sha256": "5457aa4b2df63482c5b1d5e01a2ba5262abd7706ec1c5a57c85daa5b5dcee093"
   }
 }

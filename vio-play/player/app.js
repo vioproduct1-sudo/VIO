@@ -42,7 +42,7 @@
     return {
       key: value.key || '', streamServer: value.streamServer || '099b1e18.edemist.com',
       vioServer: value.vioServer || '', portal: value.portal || '', format: value.format || 'auto',
-      tvTeamAccess: value.tvTeamAccess || '', source: value.source === 'tvteam' ? 'tvteam' : 'iedem', light: value.light === true, theme: ['vio-classic', 'vio-graphite', 'vio-premium', 'vio-magic'].indexOf(value.theme) >= 0 ? value.theme : 'vio-purple',
+      tvTeamAccess: value.tvTeamAccess || '', source: value.source === 'tvteam' ? 'tvteam' : 'iedem', light: value.light === true, house: /^(ruby|sapphire|amber)$/.test(value.house) ? value.house : 'emerald', theme: ['vio-classic', 'vio-graphite', 'vio-premium', 'vio-magic'].indexOf(value.theme) >= 0 ? value.theme : 'vio-purple',
       fallback: value.fallback !== false, autoplay: value.autoplay === true, adultEnabled: value.adultEnabled === true,
       sideClock: value.sideClock === true, sideClockStyle: value.sideClockStyle === 'white' || value.sideClockStyle === 'gray' ? value.sideClockStyle : 'transparent',
       channelOrder: value.channelOrder === 'alphabet' || value.channelOrder === 'relevance' ? value.channelOrder : 'provider'
@@ -1014,7 +1014,7 @@
     detachHls();
     var type = raw ? '' : mimeFor(url); video.pause(); video.removeAttribute('src'); while (video.firstChild) video.removeChild(video.firstChild);
     if (raw && /\.m3u8(?:[?#]|$)/i.test(url) && window.Hls && Hls.isSupported()) {
-      var h = msxHls = new Hls({maxBufferLength:18, maxMaxBufferLength:35, backBufferLength:12, capLevelToPlayerSize:true, enableWorker:false,
+      var h = msxHls = new Hls({maxBufferLength:24, maxMaxBufferLength:40, backBufferLength:8, liveSyncDurationCount:4, liveMaxLatencyDurationCount:9, capLevelToPlayerSize:true, enableWorker:false,
         xhrSetup:function(req,link){ if(/^http:\/\//i.test(link))req.open('GET',link.replace(/^http:/i,'https:'),true); }
       });
       h.on(Hls.Events.MEDIA_ATTACHED,function(){ if(msxHls===h) h.loadSource(url); });
@@ -1049,6 +1049,28 @@
     var old = msxHls; msxHls = null;
     if (old) old.destroy();
   }
+  // Only watch active live streams. Leave film seeking and paused video alone.
+  var liveItem, lastPosition, lastFrame, liveSince, recoveries = 0, healthySince = 0;
+  function checkLive() {
+    var v=$('video'), item=state.previewChannel || (state.playerSource==='tv' && state.playerItem);
+    var now=Date.now(), frame=v.webkitDecodedFrameCount || 0;
+    if (!item || document.hidden || !v.className || (v.paused && !v.ended && !v.error)) {liveItem=null;return;}
+    if (item!==liveItem) {
+      liveItem=item; recoveries=0; lastPosition=v.currentTime; lastFrame=frame; liveSince=now; healthySince=0;return;
+    }
+    if (v.currentTime>lastPosition+0.05 && (!frame || frame!==lastFrame)) {
+      lastPosition=v.currentTime;lastFrame=frame;liveSince=now;
+      if(!healthySince)healthySince=now;
+      if(now-healthySince>20000)recoveries=0;
+      return;
+    }
+    healthySince=0;
+    if (now-liveSince < (recoveries?16000:9000) || recoveries>=3 || state.reconnectTimer || navigator.onLine===false) return;
+    liveSince=now;recoveries++;lastPosition=-1;lastFrame=0;
+    showToast('Восстанавливаем соединение…');
+    if(state.previewChannel)playPreview(true);else retryPlayer();
+  }
+  setInterval(checkLive,1500);
   function clearVideo() {
     detachHls();
     resetReconnect();
@@ -1935,13 +1957,41 @@
     config.portal = value; state.portal = parsed; saveConfig();
     switchView('movies'); showToast('Медиатека подключена');
   }
+  var themeLevel = 0, rootStyles;
+  function showStyles(level, restore) {
+    themeLevel = level;
+    var list = $('stylesList'), html = rootStyles;
+    list.previousElementSibling.textContent = ['Оформление','Тематические','Гарри Поттер'][level];
+    if (level) {
+      html = '<button class="focusable" id="stylesBack">‹ Назад</button>';
+      var labels = level === 1 ? ['Гарри Поттер','Anime','Star Gate','Star Wars'] : ['Слизерин · Изумруд','Гриффиндор · Рубин','Когтевран · Сапфир','Пуффендуй · Янтарь'];
+      if(document.documentElement.lang==='et'){html=html.replace('Назад','Tagasi');labels=['Slytherin','Gryffindor','Ravenclaw','Hufflepuff'];list.previousElementSibling.textContent='Harry Potter';}
+      labels.forEach(function (label,i) {
+        var attrs = level === 2 ? 'data-house="'+['emerald','ruby','sapphire','amber'][i]+'"' : i ? 'disabled' : 'id="magicFolder"';
+        html += '<button '+attrs+' class="focusable">'+label+(level === 1 ? (i ? ' · пока пусто' : ' ›') : '')+'</button>';
+      });
+    }
+    list.innerHTML = html;
+    Array.prototype.forEach.call(list.children, function (b) {
+      b.onclick = function () {
+        if (b.id === 'stylesBack') return showStyles(0,true);
+        if (b.id === 'themeFolder' || b.id === 'magicFolder') return showStyles(2,false);
+        config.theme = b.getAttribute('data-theme') || 'vio-magic';
+        if (b.hasAttribute('data-house')) config.house = b.getAttribute('data-house');
+        saveConfig(); applyTheme();
+      };
+    });
+    applyTheme();
+    if (state.view === 'preferences') focusControl(restore ? $(level ? 'magicFolder':'themeFolder') : list.querySelector('[aria-pressed=true]') || list.children[1]);
+  }
   function applyTheme() {
     artCache = [];
     Array.prototype.forEach.call($('stylesList').children, function (button) {
-      button.setAttribute('aria-pressed', String(button.getAttribute('data-theme') === config.theme));
+      button.setAttribute('aria-pressed', String(config.theme === 'vio-magic' ? (button.id === 'themeFolder' || button.id === 'magicFolder' || button.getAttribute('data-house') === config.house) : button.getAttribute('data-theme') === config.theme));
     });
     document.body.className = config.theme.replace('vio-', 'theme-') + (config.light ? ' light-mode' : '');
     document.querySelector('.brand img').src = ({'vio-graphite': 'graphite-logo.png', 'vio-premium': 'premium-logo.png', 'vio-magic': 'magic-logo.png'})[config.theme] || 'vio-logo.svg';
+    document.body.setAttribute('data-house',config.house);
     applySideClock();
   }
   function applySideClock() {
@@ -2010,7 +2060,7 @@
   function focusViewContent() {
     var kind = state.view, target;
     if (kind === 'tv') target = channelRow(state.currentChannel) || $('channelList').querySelector('button') || selectedSourceButton();
-    else if (kind === 'preferences') target = $('stylesList').querySelector('[aria-pressed=true]');
+    else if (kind === 'preferences') target = $('stylesList').querySelector('[aria-pressed=true]') || $('stylesList').children[1];
     else if (kind === 'search') target = $('searchInput');
     else if (kind === 'history') { focusHistoryGrid(); return; }
     else if (kind === 'movies' || kind === 'series') target = $(kind + 'Details').selectedRow ||
@@ -2237,6 +2287,7 @@
     searchViewportFrame = window.requestAnimationFrame(function () { searchViewportFrame = null; pinViewport(); });
   }
   function back() {
+    if (state.view==='preferences' && themeLevel && !state.pinOpen) { showStyles(0,true);return; }
     if (state.favoriteDialog) { closeFavoriteDialog(); return; }
     if ($('voiceDialog').classList.contains('open')) { closeVoiceDialog(); return; }
     if ($('qrOverlay').className.indexOf('open') >= 0) { closeQrSetup(); return; }
@@ -2275,13 +2326,8 @@
     $('playCurrent').onclick = function () { activateChannel(state.currentChannel); };
     $('saveIedem').onclick = saveIedem; $('saveTvTeam').onclick = saveTvTeam; $('savePortal').onclick = savePortal; $('savePlayback').onclick = savePlayback; $('clearData').onclick = clearData;
     $('openGeneral').onclick = openSettingsPin;
-    Array.prototype.forEach.call($('stylesList').children, function (button) {
-      button.onclick = function () {
-        config.theme = button.getAttribute('data-theme');
-        saveConfig();
-        applyTheme();
-      };
-    });
+    $('stylesList').lastElementChild.id='themeFolder';
+    rootStyles=$('stylesList').innerHTML; showStyles(0);
     $('lightMode').onchange = function () {
       config.light = this.checked;
       saveConfig();
