@@ -1,11 +1,11 @@
 {
   "android": {
     "package": "app.vio.lgstyle",
-    "version": "1.4.44",
-    "versionCode": 10444,
-    "file": "VIO-PLAY-Android-TV-1.4.44.apk",
+    "version": "1.4.45",
+    "versionCode": 10445,
+    "file": "VIO-PLAY-Android-TV-1.4.45.apk",
     "size": 23617427,
-    "sha256": "22704e0298b315f02dde90096498ef58f2cae0e44d376c3b2d7c7002ce96f51c"
+    "sha256": "f8fd3577f8963ca8f1df013d002e75245892858de9da101cc8e885de79947792"
   },
   "webos": {
     "package": "com.vio.webos",
