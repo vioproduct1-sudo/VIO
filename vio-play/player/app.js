@@ -952,7 +952,7 @@
       row.onclick = function () {
         var channel = session.channel, url = viewing.archiveUrl(channel, programme);
         if (!url || !channelAllowed(channel)) { showToast('Запись недоступна'); return; }
-        openPlayer({name: programme.title, category: channel.category, channelName: channel.name, rating: channel.rating, adult: viewing.isAdult(channel), provider: channel.provider, url: url}, 'archive');
+        openPlayer({name: programme.title, category: channel.category, channelName: channel.name, rating: channel.rating, adult: viewing.isAdult(channel), provider: channel.provider, url: url, archiveChannel: channel, programme: programme, offset: 0}, 'archive');
       };
       list.appendChild(row);
     });
@@ -1759,9 +1759,49 @@
     if (position === null || (position < state.pendingSeek && !isFinite(video.duration))) return;
     try { video.currentTime = position; state.pendingSeek = null; updatePlayerTime(); } catch (error) {}
   }
+  function archiveLength(item) {
+    return Math.max(0, Math.floor((item.programme.stop - item.programme.start) / 1000));
+  }
+  function seekArchive(item, video, seconds) {
+    var length = archiveLength(item), offset = item.offset;
+    var current = offset + (Number(video.currentTime) || 0);
+    var target = Math.max(0, Math.min(length - 1, Math.floor((item.target == null ? current : item.target) + seconds)));
+    clearTimeout(item.seekTimer);
+    item.target = target;
+    showHud(); updatePlayerTime();
+    function reopen() {
+      if (state.playerItem !== item || item.target !== target) return;
+      var url = viewing.archiveUrl(item.archiveChannel, {start:item.programme.start + target * 1000, stop:item.programme.stop});
+      item.target = null;
+      if (!url || url === item.url) { showToast('Не удалось перемотать запись'); updatePlayerTime(); return; }
+      item.url = url; item.offset = target;
+      state.pendingSeek = null; state.retryUsed = false;
+      playUrl(url, false);
+      showHud(); updatePlayerTime();
+    }
+    // Combine repeated remote presses before requesting another segment.
+    item.seekTimer = setTimeout(function () {
+      if (state.playerItem !== item) return;
+      var local = target - offset;
+      if (local >= 0 && Math.abs(viewing.seekTarget(video, local) - local) < 0.1 &&
+          isFinite(video.duration) && video.duration > 0) {
+        try {
+          video.currentTime = local;
+          item.seekTimer = setTimeout(function () {
+            if (state.playerItem !== item || item.target !== target) return;
+            if (video.seeking || Math.abs(video.currentTime - local) > 5) { reopen(); return; }
+            item.target = null; updatePlayerTime();
+          }, 2400);
+          return;
+        } catch (ignore) {}
+      }
+      reopen();
+    }, 280);
+  }
   function seekPlayer(seconds) {
     if (!state.playerItem || state.playerSource === 'tv') return;
     var video = $('video'), current = Number(video.currentTime), active = state.activeSeek;
+    if (state.playerSource === 'archive' && state.playerItem.programme) return seekArchive(state.playerItem, video, seconds);
     var requested = (active ? active.to : current) + seconds;
     if (isFinite(video.duration) && video.duration > 1) requested = Math.min(requested, video.duration - 1);
     var position = viewing.seekTarget(video, requested);
@@ -1781,8 +1821,8 @@
   function handlePlayerSeekKey(event) {
     if (!state.playerItem || state.playerSource === 'tv') return;
     var code = event.keyCode || event.which, seconds = 0;
-    if (code === 37 || code === 412 || event.key === 'ArrowLeft') seconds = -30;
-    else if (code === 39 || code === 417 || event.key === 'ArrowRight') seconds = 30;
+    if (code === 37 || code === 412 || code === 89 || event.key === 'MediaRewind' || event.key === 'ArrowLeft') seconds = -30;
+    else if (code === 39 || code === 417 || code === 90 || event.key === 'MediaFastForward' || event.key === 'ArrowRight') seconds = 30;
     else if (code === 38 || event.key === 'ArrowUp') seconds = 120;
     else if (code === 40 || event.key === 'ArrowDown') seconds = -120;
     if (!seconds) return;
@@ -1803,6 +1843,14 @@
       hint = ' · ' + (step.direction < 0 ? '−' : '+') + (seconds < 60 ? seconds + ' с' : seconds / 60 + ' мин');
     }
     var track = $('playbackTrack');
+    if (state.playerSource === 'archive' && state.playerItem && state.playerItem.programme) {
+      var item = state.playerItem, total = archiveLength(item);
+      var shown = item.target == null ? item.offset + (Number(video.currentTime) || 0) : item.target;
+      track.hidden = false;
+      track.firstElementChild.style.width = Math.min(100, shown * 100 / Math.max(1,total)) + '%';
+      $('playerTime').textContent = elapsed(shown) + ' / ' + elapsed(total);
+      return;
+    }
     track.hidden = (config.theme !== 'vio-premium' && config.theme !== 'vio-magic') || !state.playerItem || state.playerSource === 'tv' ||
       !isFinite(video.duration) || !(video.duration > 0);
     if (!track.hidden) track.firstElementChild.style.width = Math.min(100, Math.max(0, (video.currentTime || 0) * 100 / video.duration)) + '%';
@@ -1810,6 +1858,7 @@
       elapsed(video.currentTime) + (isFinite(video.duration) && video.duration > 0 ? ' / ' + elapsed(video.duration) : '') + hint : '';
   }
   function closePlayer() {
+    if (state.playerItem) clearTimeout(state.playerItem.seekTimer);
     var video = $('video'), item = state.playerItem, resume = item && state.playerSource === 'tv' && state.view === 'tv' && channelAllowed(item);
     var historyKey = state.playerReturnFocus && state.playerReturnFocus.historyKey;
     rememberWatch(state.watchEnded, true);
@@ -2007,10 +2056,10 @@
     saveConfig(); applySideClock();
   }
   function savePlayback() { config.format = $('streamFormat').value; config.fallback = $('fallbackEnabled').checked; config.autoplay = $('autoplayEnabled').checked; saveConfig(); applyTheme(); showToast('Настройки плеера сохранены'); }
-  var returnTo, offered, installedNotes = "• Архив передач доступен до 7 дней, если это разрешает подписка.\n• Улучшен подбор программы для HD-каналов.\n• В уведомлениях теперь виден список изменений.";
+  var returnTo, offered, installedNotes = "• Архив передач. Если плеер не перематывает запись, VIO PLAY запрашивает её с выбранного времени.\n• На экране видна позиция от начала передачи.";
   function showChanges() {
     var version = document.querySelector('.version').textContent.match(/\d+\.\d+\.\d+$/)[0];
-    if (version !== '1.4.47' || store.getItem('vio.notes.seen') === version) return;
+    if (version !== '1.4.49' || store.getItem('vio.notes.seen') === version) return;
     offerRelease(version,false,installedNotes,true);
   }
 
