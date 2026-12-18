@@ -2007,14 +2007,50 @@
     saveConfig(); applySideClock();
   }
   function savePlayback() { config.format = $('streamFormat').value; config.fallback = $('fallbackEnabled').checked; config.autoplay = $('autoplayEnabled').checked; saveConfig(); applyTheme(); showToast('Настройки плеера сохранены'); }
+  var returnTo, offered, installedNotes = "• Архив передач доступен до 7 дней, если это разрешает подписка.\n• Улучшен подбор программы для HD-каналов.\n• В уведомлениях теперь виден список изменений.";
+  function showChanges() {
+    var version = document.querySelector('.version').textContent.match(/\d+\.\d+\.\d+$/)[0];
+    if (version !== '1.4.47' || store.getItem('vio.notes.seen') === version) return;
+    offerRelease(version,false,installedNotes,true);
+  }
+
+  function dismissRelease() {
+    $('releaseBox').hidden = true;
+    if (returnTo && returnTo.offsetWidth) focusControl(returnTo); else focusViewContent();
+  }
+  function offerRelease(version,manual,notes,installed) {
+    if ((!manual && offered === version) || !$('releaseBox').hidden) return;
+    if (document.hidden || state.pinOpen || state.favoriteDialog || state.playerItem || (!manual && state.view === 'settings') || $('qrOverlay').classList.contains('open') || $('voiceDialog').classList.contains('open')) {
+      if (!manual) setTimeout(function(){ offerRelease(version,false,notes,installed); },15000);
+      return;
+    }
+    if (!installed) offered = version; returnTo = document.activeElement;
+    $('releaseTitle').textContent = 'Доступно обновление VIO PLAY ' + version;
+    $('releaseText').textContent = 'Перезапустить VIO PLAY с новой версией?';
+    $('releaseBox').hidden = false; $('releaseQR').innerHTML = '';
+    $('releaseYes').hidden = false; $('releaseNo').textContent = 'Отмена';
+    $('releaseNo').onclick = dismissRelease;
+    $('releaseYes').onclick = function(){
+      location.replace(location.pathname + '?v=' + version);
+    };
+    var info = $('releaseText');
+    info.style.cssText = 'white-space:pre-line;text-align:left;font-size:26px;line-height:1.45;margin:22px 0;color:white';
+    if (notes) info.textContent = 'Что нового\n' + String(notes).slice(0,320) + (installed ? '' : '\n\n' + info.textContent);
+    if (installed) {
+      $('releaseTitle').textContent = 'VIO PLAY ' + version;
+      $('releaseYes').hidden = true; $('releaseNo').textContent = 'Понятно';
+      focusControl($('releaseNo'));
+      store.setItem('vio.notes.seen',version);
+    } else focusControl($('releaseYes'));
+  }
   function checkUpdates(manual) {
     if (window.VIOAndroid && window.VIOAndroid.checkUpdates) {
       if (manual) window.VIOAndroid.checkUpdates();
       return;
     }
     if (manual) showToast('Проверяем обновления…');
-    xhr('GET', 'https://vioproduct1-sudo.github.io/VIO/vio-play/latest.json', null, function (error, data) {
-      var release = data && data.webos;
+    xhr('GET', 'https://vioproduct1-sudo.github.io/VIO/vio-play/latest.json?t=' + Date.now(), null, function (error, data) {
+      var release = data && data.msx;
       var current = document.querySelector('.version').textContent.match(/\d+\.\d+\.\d+$/);
       if (error || !release || !/^\d+\.\d+\.\d+$/.test(release.version) || !current) {
         if (manual) showToast('Сервер обновлений недоступен');
@@ -2022,7 +2058,7 @@
       }
       var next = release.version.split('.'), installed = current[0].split('.'), order = 0;
       for (var i = 0; i < next.length && !order; i++) order = Number(next[i]) - Number(installed[i]);
-      if (order > 0) showToast('Доступна VIO PLAY ' + release.version + ' · установка через компьютер');
+      if (order > 0) offerRelease(release.version, manual, release.notes);
       else if (manual) showToast('Установлена последняя версия VIO PLAY');
     });
   }
@@ -2289,6 +2325,7 @@
     searchViewportFrame = window.requestAnimationFrame(function () { searchViewportFrame = null; pinViewport(); });
   }
   function back() {
+    if (!$('releaseBox').hidden) { dismissRelease(); return; }
     if (state.view==='preferences' && themeLevel && !state.pinOpen) { showStyles(themeLevel-1,true);return; }
     if (state.favoriteDialog) { closeFavoriteDialog(); return; }
     if ($('voiceDialog').classList.contains('open')) { closeVoiceDialog(); return; }
@@ -2454,6 +2491,14 @@
     });
     document.addEventListener('keydown', function (event) {
       var code = event.keyCode || event.which;
+      if (!$('releaseBox').hidden) {
+        event.preventDefault(); event.stopPropagation();
+        if (code === 13 && !event.repeat) (document.activeElement === $('releaseYes') && !$('releaseYes').hidden ? $('releaseYes') : $('releaseNo')).click();
+        if (code === 37 && !$('releaseYes').hidden) focusControl($('releaseYes'));
+        if (code === 39) focusControl($('releaseNo'));
+        if (code === 461 || code === 27 || code === 8) dismissRelease();
+        return;
+      }
       if (state.pinOpen) { handlePinKey(event, code); return; }
       if (state.favoriteDialog) {
         var editing = document.activeElement === $('favoriteGroupName');
@@ -2558,6 +2603,8 @@
   function init() {
     initLanguage();
     bind(); fillSettings(); applyTheme(); clock(); setInterval(clock, 30000); state.portal = parsePortal(config.portal); state.source = config.source;
+    setInterval(function(){ if (!document.hidden && !state.playerItem && $('releaseBox').hidden) checkUpdates(false); },1800000);
+    setTimeout(showChanges, 1100);
     setTimeout(function () { checkUpdates(false); }, 2000);
     try { var savedTeam = JSON.parse(store.getItem('vio.webos.tvteamCatalog') || 'null'); if (Array.isArray(savedTeam)) state.tvTeamChannels = savedTeam; } catch (e) {}
     state.tvTeamChannels.forEach(function (channel) { channel.provider = 'tvteam'; });

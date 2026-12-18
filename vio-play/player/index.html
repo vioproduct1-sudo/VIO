@@ -139,7 +139,7 @@
 
     <main id="view-preferences" class="view">
       <section class="wide-panel settings-wrap">
-        <div class="section-title"><h1>Настройки</h1><span class="version">MSX · VIO PLAY 1.4.40</span></div>
+        <div class="section-title"><h1>Настройки</h1><span class="version">MSX · VIO PLAY 1.4.47</span></div>
         <div class="preferences-layout">
           <div class="settings-card">
             <h2>Оформление</h2>
@@ -250,7 +250,10 @@
     </section>
   </div>
   </div>
-  <script src="qrcode.js"></script>
+  <style>#releaseBox:not([hidden]) {display:flex;position:fixed;left:0;top:0;width:100%;height:100%;align-items:center;justify-content:center;z-index:9999;background:rgba(0,0,0,.84)}
+#releaseBox .settings-card {width:890px;height:auto;text-align:center;padding:46px;word-break:break-word}
+#releaseBox p {font-size:23px}
+#releaseBox button {margin:20px;min-width:220px}</style><div id="releaseBox" role="dialog" aria-modal="true" hidden><section class="settings-card"><h2 id="releaseTitle"></h2><p id="releaseText"></p><div id="releaseQR"></div><button id="releaseYes" class="primary focusable">Обновить</button> <button id="releaseNo" class="secondary focusable">Отмена</button></section></div><script src="qrcode.js"></script>
   <script src="sax.js"></script>
   <script src="pako_inflate.es5.min.js"></script>
   <script src="guide-parser.js"></script>
@@ -259,6 +262,6 @@
   <script src="guide.js"></script>
   <script src="voice.js"></script>
   <script src="../../vendor/hls.min.js"></script>
-  <script src="app.js?v=worlds1"></script>
+  <script src="app.js?v=notes47"></script>
 </body>
 </html>
