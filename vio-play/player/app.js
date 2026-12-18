@@ -913,7 +913,7 @@
     }
     var session = {channel: channel, rows: [], loading: true};
     var candidates = guideCandidates(channel.provider);
-    var hours = channel.provider === 'iedem' ? 168 : Math.min(channel.archive.days, 7) * 24;
+    var hours = channel.provider === 'iedem' ? 96 : Math.min(channel.archive.days, 7) * 24;
     var week = 'https://epg.team/tvteam.7.1.xml.gz';
     if (channel.provider === 'tvteam') candidates.unshift('https://epg.team/tvteam.1.1.xml.gz');
     if (hours > 24) candidates.unshift(week);
@@ -1783,7 +1783,7 @@
     item.seekTimer = setTimeout(function () {
       if (state.playerItem !== item) return;
       var local = target - offset;
-      if (local >= 0 && Math.abs(viewing.seekTarget(video, local) - local) < 0.1 &&
+      if (item.archiveChannel.provider !== 'iedem' && local >= 0 && Math.abs(viewing.seekTarget(video, local) - local) < 0.1 &&
           isFinite(video.duration) && video.duration > 0) {
         try {
           video.currentTime = local;
@@ -2056,10 +2056,10 @@
     saveConfig(); applySideClock();
   }
   function savePlayback() { config.format = $('streamFormat').value; config.fallback = $('fallbackEnabled').checked; config.autoplay = $('autoplayEnabled').checked; saveConfig(); applyTheme(); showToast('Настройки плеера сохранены'); }
-  var returnTo, offered, installedNotes = "• Архив передач. Если плеер не перематывает запись, VIO PLAY запрашивает её с выбранного времени.\n• На экране видна позиция от начала передачи.";
+  var returnTo, offered, installedNotes = "• Исправлен запуск архивных передач iEdem и выбор времени записи. Архив iEdem доступен до 4 дней, TV.Team — до 7 дней по подписке.";
   function showChanges() {
     var version = document.querySelector('.version').textContent.match(/\d+\.\d+\.\d+$/)[0];
-    if (version !== '1.4.49' || store.getItem('vio.notes.seen') === version) return;
+    if (version !== '1.4.50' || store.getItem('vio.notes.seen') === version) return;
     offerRelease(version,false,installedNotes,true);
   }
 
