@@ -1,6 +1,10 @@
 (function (root) {
 'use strict';
 
+function exactKey(value) {
+  return String(value || '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+}
+
 function nameKey(value) {
   return String(value || '').toLowerCase().replace(/ё/g, 'е')
     .replace(/(?:\s+(?:hd|sd|uhd|fhd|4k|hevc))+\s*$/i, '').replace(/[^a-zа-я0-9]/g, '');
@@ -17,6 +21,7 @@ function xmlTime(value) {
 
 function parseGuide(buffer, channels, onComplete, pastHours) {
   var ids = Object.create(null), names = Object.create(null), aliases = Object.create(null);
+  var exact = Object.create(null);
   var rows = Object.create(null), output = Object.create(null), bytes = new Uint8Array(buffer);
   channels.forEach(function (channel) {
     if (channel.epgId) ids[channel.epgId] = true;
@@ -45,6 +50,9 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
       if (tag === 'display-name') {
         var key = nameKey(value);
         if (key && names[key]) {
+          var label = exactKey(value);
+          if (exact[label] === undefined) exact[label] = channelId;
+          else if (exact[label] !== channelId) exact[label] = null;
           if (aliases[key] === undefined) aliases[key] = channelId;
           else if (aliases[key] !== channelId) aliases[key] = null;
           ids[channelId] = true;
@@ -63,7 +71,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
   var pending = '', startedProgrammes = false;
   function write(chunk) {
     size += chunk.length;
-    if (size > 192 * 1024 * 1024) throw Error('XMLTV too large');
+    if (size > (pastHours > 24 ? 600 : 192) * 1024 * 1024) throw Error('XMLTV too large');
     pending += chunk;
     if (!startedProgrammes) {
       var first = pending.search(/<programme[\s>]/);
@@ -113,7 +121,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
     if (!root) throw Error('Invalid XMLTV');
     Object.keys(rows).forEach(function (id) { rows[id].sort(function (a, b) { return a.start - b.start; }); });
     channels.forEach(function (channel) {
-      var listing = rows[channel.epgId] || rows[aliases[nameKey(channel.epgName)]] || rows[aliases[nameKey(channel.name)]];
+      var listing = rows[channel.epgId] || rows[exact[exactKey(channel.epgName)]] || rows[exact[exactKey(channel.name)]] || rows[aliases[nameKey(channel.epgName)]] || rows[aliases[nameKey(channel.name)]];
       if (listing) output[channel.id] = listing;
     });
     return output;

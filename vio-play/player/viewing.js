@@ -164,7 +164,7 @@
     var live = channel.url, catchup = channel.archive;
     now = Number(now || Date.now());
     var start = Math.floor(programme.start / 1000), stop = Math.floor(programme.stop / 1000), current = Math.floor(now / 1000);
-    var days = channel.provider === 'iedem' ? 4 : (catchup && catchup.days);
+    var days = channel.provider === 'iedem' ? 7 : (catchup && catchup.days);
     if (!/^https?:\/\//i.test(live || '') || !days || start >= stop || stop > current || start < current - days * 86400) return '';
     var utc = 'utc=' + start + '&lutc=' + stop;
     if (channel.provider === 'iedem' || (catchup.type === 'shift' && !catchup.template)) return mergeQuery(live, utc);

@@ -1,12 +1,14 @@
 (function () {
   'use strict';
-  var maximumBytes = 32 * 1024 * 1024;
+  
   window.VIOGuide = {
     load: function (url, channels, onComplete, pastHours) {
+      var weekly = pastHours > 24 && url === 'https://epg.team/tvteam.7.1.xml.gz';
+      var maximumBytes = (weekly ? 80 : 32) * 1024 * 1024;
       var request = new XMLHttpRequest();
       request.open('GET', url, true);
       request.responseType = 'arraybuffer';
-      request.timeout = 35000;
+      request.timeout = weekly ? 90000 : 35000;
       request.onprogress = function (event) {
         if (event.loaded > maximumBytes || event.total > maximumBytes) request.abort();
       };
@@ -25,9 +27,9 @@
               worker.onmessage = function (event) { worker.terminate(); finish(event.data); };
               worker.onerror = function () {
                 worker.terminate();
-                window.parseVioGuide(request.response, channels, finish, pastHours);
+                if (weekly) finish(null); else window.parseVioGuide(request.response, channels, finish, pastHours);
               };
-              worker.postMessage({buffer: request.response, channels: channels, pastHours: pastHours});
+              worker.postMessage({buffer: request.response, channels: channels, pastHours: pastHours}, weekly ? [request.response] : []);
               return;
             } catch (error) { if (worker) worker.terminate(); }
           }

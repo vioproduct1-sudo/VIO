@@ -913,19 +913,20 @@
     }
     var session = {channel: channel, rows: [], loading: true};
     var candidates = guideCandidates(channel.provider);
-    if (channel.provider === 'tvteam') {
-      // The larger TV.Team guides exceed the download limit on older TVs.
-      var pastGuide = 'https://epg.team/tvteam.1.1.xml.gz';
-      candidates = [pastGuide].concat(candidates.filter(function (url) { return url !== pastGuide; }));
-    }
-    var hours = channel.provider === 'iedem' ? 96 : channel.archive.days * 24;
+    var hours = channel.provider === 'iedem' ? 168 : Math.min(channel.archive.days, 7) * 24;
+    var week = 'https://epg.team/tvteam.7.1.xml.gz';
+    if (channel.provider === 'tvteam') candidates.unshift('https://epg.team/tvteam.1.1.xml.gz');
+    if (hours > 24) candidates.unshift(week);
     state.archive = session;
     switchView('archive');
     renderArchive();
     function loadNext() {
       if (state.archive !== session || state.view !== 'archive') return;
       if (!candidates.length) { session.loading = false; renderArchive(); return; }
-      window.VIOGuide.load(candidates.shift(), [channel], function (lookup) {
+      var url = candidates.shift();
+      // Different providers can reuse numeric XMLTV IDs.
+      var target = url === week && channel.provider === 'iedem' ? {id: channel.id, name: channel.name} : channel;
+      window.VIOGuide.load(url, [target], function (lookup) {
         if (state.archive !== session || state.view !== 'archive') return;
         if (lookup) session.rows = viewing.archiveChronological(lookup(channel).filter(function (row) { return !!viewing.archiveUrl(channel, row); }));
         if (!session.rows.length) { loadNext(); return; }
