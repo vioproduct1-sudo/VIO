@@ -2056,10 +2056,10 @@
     saveConfig(); applySideClock();
   }
   function savePlayback() { config.format = $('streamFormat').value; config.fallback = $('fallbackEnabled').checked; config.autoplay = $('autoplayEnabled').checked; saveConfig(); applyTheme(); showToast('Настройки плеера сохранены'); }
-  var returnTo, offered, installedNotes = "• Исправлен запуск архивных передач iEdem и выбор времени записи. Архив iEdem доступен до 4 дней, TV.Team — до 7 дней по подписке.";
+  var returnTo, offered, installedNotes = "Во всех темах iEdem, TV.Team и «Избранное» расположены друг под другом. Стрелки вверх и вниз переключают кнопки, вправо — переход к каналам. Перед выходом появится подтверждение.";
   function showChanges() {
     var version = document.querySelector('.version').textContent.match(/\d+\.\d+\.\d+$/)[0];
-    if (version !== '1.4.50' || store.getItem('vio.notes.seen') === version) return;
+    if (version !== '1.4.54' || store.getItem('vio.notes.seen') === version) return;
     offerRelease(version,false,installedNotes,true);
   }
 
@@ -2077,7 +2077,7 @@
     $('releaseTitle').textContent = 'Доступно обновление VIO PLAY ' + version;
     $('releaseText').textContent = 'Перезапустить VIO PLAY с новой версией?';
     $('releaseBox').hidden = false; $('releaseQR').innerHTML = '';
-    $('releaseYes').hidden = false; $('releaseNo').textContent = 'Отмена';
+    $('releaseYes').textContent = 'Обновить'; $('releaseYes').hidden = false; $('releaseNo').textContent = 'Отмена';
     $('releaseNo').onclick = dismissRelease;
     $('releaseYes').onclick = function(){
       location.replace(location.pathname + '?v=' + version);
@@ -2201,17 +2201,11 @@
       return true;
     }
     if (current.classList.contains('source-tab')) {
-      if (direction === 'up' && current === $('sourceFavorites')) { focusControl($('sourceIedem')); return true; }
-      if (direction === 'down') {
-        focusControl(current === $('sourceFavorites') ? categories.querySelector('button') || current : $('sourceFavorites'));
-        return true;
-      }
-      if (direction === 'right' && current === $('sourceFavorites') && state.favoritesMode) {
-        focusControl($('manageFavorites'));
-        return true;
-      }
-      if (direction === 'up' && current !== $('sourceFavorites')) { focusControl(activeNav()); return true; }
-      if (direction === 'right' && current !== $('sourceIedem') && selectedChannel) { focusControl(selectedChannel); return true; }
+      var stack = [$('sourceIedem'), $('sourceTvTeam'), $('sourceFavorites')], pos = stack.indexOf(current);
+      if (direction === 'up') focusControl(stack[pos - 1] || activeNav());
+      if (direction === 'down') focusControl(stack[pos + 1] || categories.querySelector('button') || current);
+      if (direction === 'right') focusControl(pos === 2 && state.favoritesMode ? $('manageFavorites') : selectedChannel || current);
+      return true;
     }
     return false;
   }
@@ -2373,6 +2367,25 @@
     pinViewport();
     searchViewportFrame = window.requestAnimationFrame(function () { searchViewportFrame = null; pinViewport(); });
   }
+  function confirmExit() {
+    returnTo = document.activeElement;
+    var stay = $('releaseYes'), exit = $('releaseNo');
+    $('releaseTitle').textContent = 'Выйти из VIO PLAY?';
+    $('releaseText').textContent = '';
+    $('releaseQR').innerHTML = '';
+    stay.hidden = false;
+    stay.textContent = 'Остаться';
+    exit.textContent = 'Выйти';
+    stay.onclick = dismissRelease;
+    exit.onclick = function () {
+      dismissRelease();
+      if (window.webOS && webOS.platformBack) webOS.platformBack();
+      else if (document.getElementById('msxStage') && window.history.length > 1) window.history.back();
+      else window.close();
+    };
+    $('releaseBox').hidden = false;
+    focusControl(stay);
+  }
   function back() {
     if (!$('releaseBox').hidden) { dismissRelease(); return; }
     if (state.view==='preferences' && themeLevel && !state.pinOpen) { showStyles(themeLevel-1,true);return; }
@@ -2391,7 +2404,7 @@
     if ((state.view === 'movies' || state.view === 'series') && restoreLibrary(state.view)) return;
     if (state.view === 'tv' && (active === $('playCurrent') || active === $('openArchive')) && focusChannelRow(state.currentChannel)) return;
     if (active.parentNode !== $('mainNav')) { focusControl(activeNav()); return; }
-    if (state.view !== 'tv') switchView('tv'); else if (window.webOS && webOS.platformBack) webOS.platformBack();
+    if (state.view !== 'tv') switchView('tv'); else confirmExit();
   }
 
   function bind() {
@@ -2545,7 +2558,7 @@
         if (code === 13 && !event.repeat) (document.activeElement === $('releaseYes') && !$('releaseYes').hidden ? $('releaseYes') : $('releaseNo')).click();
         if (code === 37 && !$('releaseYes').hidden) focusControl($('releaseYes'));
         if (code === 39) focusControl($('releaseNo'));
-        if (code === 461 || code === 27 || code === 8) dismissRelease();
+        if (!event.repeat && (code === 461 || code === 27 || code === 8)) dismissRelease();
         return;
       }
       if (state.pinOpen) { handlePinKey(event, code); return; }

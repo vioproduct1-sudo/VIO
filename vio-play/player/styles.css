@@ -539,3 +539,36 @@ body.theme-magic[data-house=wars] .section-title h1 {letter-spacing:3px;text-tra
 body.theme-magic[data-house=wars] .channel:focus {background:linear-gradient(90deg,#951626,#19131b 80%);box-shadow:inset 5px 0 #fff,0 0 14px #ff2432}
 body.theme-magic[data-house=wars] .brand img,body.theme-magic[data-house=gate] .brand img {filter:grayscale(1) brightness(1.45)}
 body.theme-magic[data-house=solo] .now-card:after,body.theme-magic[data-house=gate] .now-card:after,body.theme-magic[data-house=wars] .now-card:after {display:none}
+
+/* Vertical subscription selector shared by the TV themes. */
+body:not(.theme-magic) .sidebar {
+  margin-right:14px; padding:16px 12px; border:1px solid #9487cf;
+  background:rgba(16,12,39,.84); border-radius:24px 6px;
+}
+.sidebar .source-tabs {display:block;height:144px}
+.sidebar .source-tab {display:block;width:100%;margin:0 0 11px;height:61px;text-align:left;padding-left:22px;font-size:24px}
+.sidebar #sourceIedem:before {content:'▷  ';font-size:29px}
+.sidebar #sourceTvTeam:before {content:'▣  ';font-size:28px}
+.sidebar .category-header {margin-top:18px;height:58px}
+.sidebar .category-list {top:302px;bottom:15px;left:12px;right:12px}
+body:not(.theme-magic) .sidebar .category-header {border-top:1px solid #9487cf}
+body:not(.theme-magic) .sidebar h2 {margin-left:7px;letter-spacing:2px;color:#fff}
+body:not(.theme-magic) .sidebar h2:before {content:'◈  '}
+body:not(.theme-magic) .sidebar .category {height:55px;font-size:22px}
+body:not(.theme-magic) .sidebar .category,body:not(.theme-magic) .sidebar .source-tab {
+  border-radius:20px 5px;border:1px solid rgba(208,190,255,.52);color:#faf8ff;
+}
+body:not(.theme-magic) .sidebar button:not(.selected):not(:focus) {background:rgba(255,255,255,.055)}
+body:not(.theme-magic) .sidebar .category.selected {border-width:2px;background:#573498}
+body.theme-premium .sidebar {background:rgba(30,12,60,.86);border-color:#bf8aff}
+body.theme-premium .sidebar .category.selected {background:#6522ba}
+body.theme-classic .sidebar {background:rgba(11,32,55,.88);border-color:#68cdd7}
+body.theme-classic .sidebar .category.selected {background:#245d78}
+body.theme-graphite .sidebar {background:rgba(18,24,34,.9);border-color:#ddbd76}
+body.theme-graphite .sidebar .category.selected {background:#554324}
+body.theme-graphite .sidebar .source-tab.selected {color:#171a22}
+body.theme-graphite .sidebar .category-header,body.theme-graphite .sidebar .category,body.theme-graphite .sidebar .source-tab {border-color:#bc9c60}
+body.theme-classic .sidebar .category-header,body.theme-classic .sidebar .category,body.theme-classic .sidebar .source-tab {border-color:#5a9fb1}
+body:not(.theme-magic) .sidebar .focusable:focus {border-color:white;box-shadow:inset 0 0 0 3px #fff,inset 0 0 20px rgba(255,255,255,.3)}
+.theme-magic .sidebar .category-header{border-top:1px solid #bb9958}
+.theme-magic .sidebar .source-tab{border:1px solid #bb9958}
