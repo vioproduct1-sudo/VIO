@@ -29,6 +29,35 @@ test('fullscreen arrows start from the playing station and keep the live surface
  assert.equal(resolve(step('live_down')).label,'Новости 1');
  assert.equal(resolve(step('live_down')).label,'Спорт 1');
 });
+test('main Back shows exit confirmation, another Back restores the playing channel',()=>{
+ const app=setup();
+ const entry=app.request('entry');
+ const rootAction=entry.pages[0].data;
+ assert.equal(app.commit(rootAction).action,'content:request:interaction:exitConfirmation');
+ const guard=app.request('exitConfirmation');
+ const choices=guard.pages[0].items;
+ assert.equal(choices.find(item=>item.id==='exitContinue').focus,true);
+ assert.equal(choices.find(item=>item.id==='exitContinue').action,'back');
+ assert.equal(choices.find(item=>item.id==='exitConfirm').action,'exit');
+ assert.equal(app.commit(guard.ready.data).action,'content:request:interaction:allChannels');
+ const list=app.request('allChannels');
+ assert.equal(list.flag,'pip');
+ app.commit(list.pages[0].data);
+ app.request('surface_n2');
+ down(app);
+ assert.equal(app.commit(guard.ready.data),null); // Returning to confirmation must not reopen the list.
+ assert.equal(app.commit(rootAction).action,'content:request:interaction:exitConfirmation');
+ const newGuard=app.request('exitConfirmation');
+ assert.equal(app.commit(newGuard.ready.data).action,'content:request:interaction:channelList');
+ const resumedList=app.request('channelList');
+ assert.equal(app.commit(resumedList.pages[0].data).action,'content:request:interaction:fullscreen_resume');
+ const full=app.request('fullscreen_resume');
+ assert.equal(full.pages[0].items.find(item=>item.id==='live_anchor').action,'back');
+ const video=app.request(full.ready.action.split(':').at(-1));
+ assert.equal(video.label,'Новости 2');
+ assert.equal(video.properties['control:retune'],'retain');
+ assert(app.commit(resumedList.pages[0].data).effects); // Back from full screen returns to the list.
+});
 test('guide uses the playing station even when the channel list highlight has moved',()=>{
  const app=setup();
  app.request('home');

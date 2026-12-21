@@ -413,6 +413,8 @@
 ["Ссылка вставлена. Нажмите «Отправить на телевизор».","Link pasted. Tap Send to TV.","Link on kleebitud. Puuduta „Saada telerisse“.","Посилання вставлено. Натисніть «Надіслати на телевізор»."],
 ["Для просмотра в MSX портал должен поддерживать HTTPS и запросы из браузера.","For MSX playback, the portal must support HTTPS and browser requests.","MSX-is vaatamiseks peab portaal toetama HTTPS-i ja brauseripäringuid.","Для перегляду в MSX портал має підтримувати HTTPS і запити з браузера."],
 ["Отправить на телевизор","Send to TV","Saada telerisse","Надіслати на телевізор"],
+["Заполните данные одного или обоих провайдеров. Пустые поля сохранят прежние настройки.","Enter details for one or both providers. Empty fields keep your existing settings.","Sisestage ühe või mõlema teenusepakkuja andmed. Tühjad väljad säilitavad senised seaded.","Введіть дані одного або обох провайдерів. Порожні поля збережуть попередні налаштування."],
+["Плейлист iEdem (необязательно)","iEdem playlist (optional)","iEdemi esitusloend (valikuline)","Плейлист iEdem (необов’язково)"],
 ["Отправляю…","Sending…","Saatmine…","Надсилаємо…"],
 ["Шифрую и отправляю…","Encrypting and sending…","Krüpteerimine ja saatmine…","Шифруємо й надсилаємо…"],
 ["Найдено каналов: {0}","Channels found: {0}","Leitud kanaleid: {0}","Знайдено каналів: {0}"],
@@ -501,5 +503,12 @@
 ["OK — включить канал","OK — switch to this channel","OK — lülitu sellele kanalile","OK — увімкнути канал"],
 ["Сейчас смотрите","Now watching","Praegu vaatate","Зараз дивитеся"],
 ["Сейчас смотрите · OK — весь экран","Now watching · OK — full screen","Praegu vaatate · OK — täisekraan","Зараз дивитеся · OK — на весь екран"],
-["OK — повторить подключение","OK — retry this channel","OK — proovi kanalit uuesti","OK — повторити підключення"]
+["OK — повторить подключение","OK — retry this channel","OK — proovi kanalit uuesti","OK — повторити підключення"],
+["Выйти из VIO Spectr?","Exit VIO Spectr?","Väljuda VIO Spectrist?","Вийти з VIO Spectr?"],
+["Нажмите «Назад» или продолжите просмотр.","Press Back or continue watching.","Vajutage Tagasi või jätkake vaatamist.","Натисніть «Назад» або продовжте перегляд."],
+["Продолжить просмотр","Continue watching","Jätka vaatamist","Продовжити перегляд"],
+["Выйти","Exit","Välju","Вийти"],
+["1. Телефон может быть в другой сети","1. Your phone can be on another network","1. Telefon võib olla teises võrgus","1. Телефон може бути в іншій мережі"],
+["2. Отсканируйте QR-код камерой","2. Scan the QR code with your camera","2. Skannige QR-kood kaameraga","2. Відскануйте QR-код камерою"],
+["Телефон и телевизор могут быть подключены к разным сетям. Достаточно доступа к интернету.","Your phone and TV can use different networks. Both need internet access.","Telefon ja teler võivad olla eri võrkudes. Mõlemal peab olema internetiühendus.","Телефон і телевізор можуть бути підключені до різних мереж. Достатньо доступу до інтернету."]
 ]

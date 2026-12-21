@@ -7,7 +7,7 @@ import {relayUrl} from './relay-config.mjs';
 import {newPairing,setupUrl,qrSvg,normalizeSetup} from './pairing.mjs';
 import {columnEntries,renderColumnsBase,renderColumnsFocus,geometry as columnGeometry,windowOf} from './columns.mjs';
 import {skinBackdrop} from '../server/msx-background.mjs';
-import {directVersion} from '../scripts/direct-version.mjs';
+import {directVersion,msxName} from '../scripts/direct-version.mjs';
 import {screenPage,screenImage} from './ui.mjs';
 import {skinChannels,channelSkin,skinCategories,categoryRows} from '../server/msx-skin.mjs';
 import {storedCatalog} from './stored-catalog.mjs';
@@ -379,7 +379,7 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   channelWindowStart=Math.max(min,Math.min(channelWindowStart,max));
   return{list,at,start:channelWindowStart,visible:list.slice(channelWindowStart,channelWindowStart+size)};
  }
- function phoneScreen(){const url=setupUrl(base,pair)+'&lang='+language,left=Math.max(0,Math.ceil((pair.expires-Date.now())/60000));const steps=['1. Откройте камеру телефона','2. Наведите на QR-код справа','3. Загрузите плейлист или введите ключ','4. Нажмите «Отправить на телевизор»'];const art=qrSvg(url,850,150,370)+steps.map((t,i)=>'<text x="80" y="'+(178+i*40)+'" font-size="24" fill="#edf7fb">'+tr(t)+'</text>').join('');return view({title:'Настройка с телефона',description:tr('Телевизор ждёт данные с телефона. Код действует ещё {0} мин.',left),message:'Данные шифруются на телефоне. Расшифровать их может только этот телевизор.',art,buttons:[button('newCode','Новый код','0,3,6,1',[48,450,560,72],{cmd:'newPairing'}),button('back','Назад','0,4,6,1',[48,540,560,72],null,'content:request:interaction:admin')]});}
+ function phoneScreen(){const url=setupUrl(base,pair)+'&lang='+language,left=Math.max(0,Math.ceil((pair.expires-Date.now())/60000));const steps=['1. Телефон может быть в другой сети','2. Отсканируйте QR-код камерой','3. Загрузите плейлист или введите ключ','4. Нажмите «Отправить на телевизор»'];const art=qrSvg(url,850,150,370)+steps.map((t,i)=>'<text x="80" y="'+(178+i*40)+'" font-size="24" fill="#edf7fb">'+tr(t)+'</text>').join('');return view({title:'Настройка с телефона',description:tr('Телевизор ждёт данные с телефона. Код действует ещё {0} мин.',left),message:'Данные шифруются на телефоне. Расшифровать их может только этот телевизор.',art,buttons:[button('newCode','Новый код','0,3,6,1',[48,450,560,72],{cmd:'newPairing'}),button('back','Назад','0,4,6,1',[48,540,560,72],null,'content:request:interaction:admin')]});}
  function activePairing(){return pair&&Date.now()<pair.expires?{id:pair.id,key:pair.key}:null;}
  function importSetup(payload,failure){const record=(ok,text)=>{try{storage.setItem('vio.direct.lastSetup',JSON.stringify({ok,text,at:Date.now()}));}catch{}return{ok,text};};if(failure){pair=null;return{...record(false,String(failure).slice(0,200)),catalogChanged:false};}let s;try{s=normalizeSetup(payload);}catch(e){pair=null;return{...record(false,e.message),catalogChanged:false};}
   try{if(s.key){storage.setItem('vio.direct.key',s.key);key=s.key;}if(s.server){storage.setItem('vio.direct.server',s.server);server=s.server;}if(s.channels)storage.setItem('vio.direct.catalog',JSON.stringify({v:1,channels:s.channels}));if(s.portal)storage.setItem('vio.direct.portal',s.portal);if(s.tvTeam){storage.setItem(TV_TEAM_STORAGE,JSON.stringify(tvTeamPayload(s.tvTeam)));tvTeam=s.tvTeam;activate('tvTeam');}}catch{pair=null;return{...record(false,'Не хватило памяти телевизора, чтобы сохранить настройки.'),catalogChanged:false};}
@@ -396,6 +396,11 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
    properties['trigger:end']=autoTune('replay');
    properties['button:prev:action']=autoTune('surface_prev');
    properties['button:next:action']=autoTune('surface_next');
+   if(protectedBack){
+    properties['control:action']='back';
+    properties['trigger:back']='back';
+    properties['button:content:action']='back';
+   }
   }
   return properties;
  }
@@ -454,7 +459,36 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
  }
  function page(){ui=null;const channels=rows();const d=skinChannels(channels,base,{favorites:prefs.favorites,onlyFavorites,category,last:selected||(prefs.resume?prefs.last:''),large:prefs.large,fallback:prefs.fallback});const current=d.pages[0].items.find(c=>c.focus&&c.id.startsWith('ch_'));if(current)selected=current.id.slice(3);const svg=image();d.overlay.items[0].image=svg;d.background=prefs.fallback?skinBackdrop:null;
   for(const c of d.pages[0].items){if(c.id.startsWith('ch_'))c.action=!canPlay()?'content:request:interaction:connectRequired':prefs.fallback?'video:resolve:request:interaction:stream_'+c.id.slice(3):'video:plugin:'+playerUrl(c.id.slice(3));if(c.selection?.data?.cmd==='selected')c.selection.data.image=svg;else if(['all','favorites','categories','archive','settings','admin'].includes(c.id))c.selection.data.image=image(c.id);if(c.id==='admin')c.action='content:request:interaction:admin';if(c.id==='settings')c.action='content:request:interaction:settings';}
- const result=steady(d),anchor=result.pages[0].items.find(i=>i.id==='nav_anchor');if(anchor&&canPlay()&&prefs.resume&&startupAutoplayPending){anchor.execute=true;startupAutoplayPending=false;}if(nativeRecovery){if(anchor)anchor.execute=true;nativeRecovery=false;}return result;}
+ const result=steady(d),anchor=result.pages[0].items.find(i=>i.id==='nav_anchor');if(anchor&&canPlay()&&prefs.resume&&startupAutoplayPending){anchor.execute=true;startupAutoplayPending=false;}if(nativeRecovery){if(anchor)anchor.execute=true;nativeRecovery=false;}
+ if(protectedBack){
+  result.pages[0].action='interaction:commit';
+  result.pages[0].data={cmd:'exitListActive'};
+ }
+ return result;}
+ // Two history entries sit below the main list. Back reveals the confirmation;
+ // backing out of it reaches the root, which recreates the list and resumes TV.
+ let protectedBack=false,rootArmed=false,guardPending=false,firstGuard=true,resumeAfterGuard='';
+ function exitRoot(){
+  protectedBack=true;
+  rootArmed=true;
+  firstGuard=true;
+  resumeAfterGuard='';
+  return{type:'pages',name:msxName,flag:'vio-exit-root',headline:'',transparent:2,cache:true,
+   ready:{action:'interaction:commit',data:{cmd:'exitRootActive'}},
+   pages:[{action:'interaction:commit',data:{cmd:'exitRootActive'},items:[
+    {id:'exitRootAnchor',type:'default',color:'transparent',layout:'5,2,1,1',offset:'-10,0,0,0',focus:true,action:'interaction:commit',data:{cmd:'exitRootActive'}}
+   ]}]};
+ }
+ function exitConfirmation(){
+  const screen=view({title:'Выйти из VIO Spectr?',description:'Нажмите «Назад» или продолжите просмотр.',liveBackground:true,
+   focus:'exitContinue',buttons:[
+    button('exitContinue','Продолжить просмотр','0,0,12,1',[48,245,1184,72],null,'back'),
+    button('exitConfirm','Выйти','0,1,12,1',[48,335,1184,72],null,'exit')
+   ]});
+  screen.flag='vio-exit-confirm';
+  screen.ready={action:'interaction:commit',data:{cmd:'exitGuardReady'}};
+  return screen;
+ }
  function phoneSetup(){
   if(!relay)return form('Настройка с телефона недоступна','Посредник VIO ещё не подключён. Пока ключ и сервер можно ввести пультом.',[{label:'Назад',action:'content:request:interaction:tvSource'}]);
   if(!adminAllowed()){afterAdmin='phoneSetup';return pinScreen();}
@@ -462,6 +496,8 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   return phoneScreen();
  }
  function request(id){
+ if(id==='entry')return exitRoot();
+ if(id==='exitConfirmation')return exitConfirmation();
  if(id==='archive'||id==='archiveGuide'){
   const active=id==='archiveGuide'&&playing&&catalogRows.find(row=>row.id===playing.id);
   return openProgrammeArchive(active||channelFor('current'));
@@ -483,10 +519,11 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
    properties:{...playerControls,'control:action':back,'trigger:back':back,'button:content:action':back}};
  }
  if(id.startsWith('fullscreen_')){
-  const channel=channelFor(id.slice(11));
+  const resume=id==='fullscreen_resume';
+  const channel=channelFor(resume?(playing?.id||selected||'current'):id.slice(11));
   if(!channel||!canPlay())return request('connectRequired');
   ui=null;
-  return fullscreenChannels(autoTune('surface_'+channel.id),returnToList,'content:request:interaction:guideLive');
+  return fullscreenChannels(autoTune((resume?'resumeSurface_':'surface_')+channel.id),protectedBack?'back':returnToList,'content:request:interaction:guideLive');
  }
  if(id==='guide'||id==='guideLive'){
   guidePage=0;
@@ -501,19 +538,45 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
  if(id==='setupDone'){let r=null;try{r=JSON.parse(storage.getItem('vio.direct.lastSetup')||'null');}catch{}return form(r&&r.ok?'Настройки получены':'Не удалось применить настройки',r?r.text:'Нет данных о настройке.',r&&r.ok?[{label:'К телеканалам',action:'content:request:interaction:home'},{label:'Администратор',action:'content:request:interaction:admin'}]:[{label:'Показать новый QR-код',action:'content:request:interaction:phoneSetup'},{label:'К телеканалам',action:'content:request:interaction:home'}]);}
  if(id==='server'){keyboardMode='server';draft=server;caps=false;notice='';uiFocus='';return keyboard();}if(id==='confirmForget')return form('Удалить ключ?','После удаления для просмотра потребуется снова ввести ключ.',[{label:'Отмена',action:'content:request:interaction:admin'},{label:'Удалить ключ',data:{cmd:'forget'}}]);if(id==='categories'||id.startsWith('categoryMove_')){if(id==='categories')categoryCursor=catalogCategories.find(c=>c.value===category)?.id||'cat_0';if(id.startsWith('categoryMove_'))categoryCursor=id.slice(13);const d=skinCategories(browsableRows(),base,{categoryCursor,large:true});const svg=encodeSvg(channelSkin(catalogCategories,{last:categoryCursor,large:prefs.large,fallback:true,categoryList:true}));d.overlay.items[0].image=svg;d.background=prefs.fallback?skinBackdrop:null;for(const i of d.pages[0].items)if(i.selection?.data)i.selection.data.image=svg;return steady(d,true);}if(id==='admin')return admin();if(id==='settings')return settings();if(id==='appearance')return appearance();if(id==='audio')return audio();if(id==='connectRequired')return form('Подключите телеканалы','Ключ доступа ещё не задан. Его можно найти в кабинете iEdem.',[{label:'Настроить с телефона (QR-код)',action:'content:request:interaction:phoneSetup'},{label:'Ввести ключ iEdem пультом',action:'content:request:interaction:key'},{label:'Назад к каналам',action:'content:request:interaction:home'}]);if(id==='storageError')return form('Не удалось сохранить настройки','Устройство не разрешило сохранить изменения. Попробуйте повторить.',[{label:'Назад к настройкам',action:'content:request:interaction:settings'},{label:'Вернуться к каналам',action:'content:request:interaction:home'}]);
  if(id==='reconnect_current'){const result=request('play_current');if(result.error)return result;return{...result,properties:{...result.properties,'control:retune':'default','control:reuse':'default'}};}
- if(id.startsWith('play_')||id.startsWith('surface_')){
-  const fullscreen=id.startsWith('surface_');
-  const token=id.slice(fullscreen?8:5),c=channelFor(token);
+ if(id.startsWith('play_')||id.startsWith('surface_')||id.startsWith('resumeSurface_')){
+  const resume=id.startsWith('resumeSurface_');
+  const fullscreen=resume||id.startsWith('surface_');
+  const token=id.slice(resume?14:fullscreen?8:5),c=channelFor(token);
   if(!c||!canPlay())return{error:'Выберите подключённый источник телеканалов.'};
   const stream=liveUrl(c);
   selected=c.id;prefs.last=c.id;
   rememberRecent(c);startWatch(c,stream,fullscreen);
-  return{url:livePlayerUrl(c,stream),label:c.name,properties:liveTuningControls(fullscreen)};
+  const properties=liveTuningControls(fullscreen);
+  if(resume){properties['control:retune']='retain';properties['control:reuse']='retain';}
+  return{url:livePlayerUrl(c,stream),label:c.name,properties};
  }
  if(id==='replay'){if(!playing||!canPlay())return{error:'Канал не выбран. Выберите канал в списке.'};const c=catalogRows.find(x=>x.id===playing.id&&showGroup(x.category,category));if(!c)return{error:'Канал не найден.'};const now=Date.now();if(playing.retries>=3){const name=c.name;playing=null;return{error:'Канал «'+name+'» не отвечает. Проверьте интернет или включите канал ещё раз.'};}playing.retries++;playing.replayAt=now;playing.lastAt=now;playing.lastPos=-1;const stream=liveUrl(c);playing.url=stream;return{url:livePlayerUrl(c,stream),label:c.name,properties:liveTuningControls(playing.fullscreen)};}
  if(id.startsWith('archive_')){const seconds=Math.max(60,Math.min(345600,Number(id.slice(8))||0)),c=channelFor('current');if(source==='tvTeam'||!valid(key)||!c)return{error:'Сначала выберите канал и подключите ключ iEdem.'};const token=archiveToken(c.id,Math.floor(seconds)),range=parseArchiveToken(token);return{url:prefs.fallback?archiveUrl(liveUrl(c),range):'plugin:'+playerUrl(token),label:c.name+' · архив',properties:playerControls};}if(id.startsWith('stream_')){const token=id.slice(7),c=channelFor(token);if(canPlay()&&c&&playing?.id!==c.id){rememberRecent(c);startWatch(c,liveUrl(c));}return canPlay()&&c?{url:liveUrl(c),label:c.name,properties:liveControls(),subscriptionNotice:source==='iedem'?takeReminder():''}:{error:'Ключ не задан. Откройте Администратор → Ключ доступа iEdem.'};}
  if(id.startsWith('move_')){selected=id.slice(5);prefs.last=selected;save();}if(id==='all'){category='';onlyFavorites=false;onlyRecent=false;column='channels';}if(id==='favorites'){onlyFavorites=true;onlyRecent=false;category='';selected='';column='channels';}if(id==='home')column='channels';return page();}
  function commit(d,deferRender=false){if(!d)return null;
+ if(d.cmd==='exitRootActive'){
+  if(!protectedBack||!rootArmed)return null;
+  rootArmed=false;
+  guardPending=true;
+  resumeAfterGuard=!firstGuard&&canPlay()?(playing?.id||selected):'';
+  return{action:'content:request:interaction:exitConfirmation'};
+ }
+ if(d.cmd==='exitGuardReady'){
+  if(!guardPending)return null;
+  guardPending=false;
+  const route=firstGuard?'allChannels':'channelList';
+  firstGuard=false;
+  rootArmed=true;
+  return{action:'content:request:interaction:'+route};
+ }
+ if(d.cmd==='exitListActive'&&protectedBack){
+  ui=null;
+  if(resumeAfterGuard){
+   resumeAfterGuard='';
+   return{action:'content:request:interaction:fullscreen_resume'};
+  }
+  return listUpdate(false,'',true);
+ }
  if(d.cmd==='interfaceStyle'&&['standard','light'].includes(d.value)){
   light=d.value==='light';storage.setItem(styleKey,d.value);frameWindowKey='';
   return {action:'content:data',data:settings()};
@@ -524,6 +587,7 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
   language=d.value;
   chooseOnLaunch=false;
   uiFocus='';
+  if(first&&protectedBack)return{action:'replace:content:vio-ui:request:interaction:channelList'};
   return {action:'content:data',data:first?page():settings()};
  }
  if(d.cmd==='guidePage'){guidePage+=d.step<0?-1:1;return{action:'content:data',data:guideScreen()};}

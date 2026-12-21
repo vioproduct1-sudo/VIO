@@ -1,2 +1,2 @@
-export const directVersion='1.8.17';
-export const msxName='VIO Спектр';
+export const directVersion='1.8.18';
+export const msxName='VIO Spectr';
