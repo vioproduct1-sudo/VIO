@@ -75,7 +75,7 @@ function Handler(){
   }catch{failure();}
  };
 }
-TVXPluginTools.onReady(()=>{try{const agent=typeof navigator==='object'&&navigator?navigator.userAgent||'':'',query=typeof location==='object'&&location?location.search||'':'';const philips=/(?:^|[?&])native=1(?:&|$)/.test(query)||/Philips|NetTV|TPM\d|SmartTV/i.test(agent);make=()=>{controller=createDirect(catalog,base,localStorage,encodeSvg,{preferPip:!philips,preferNative:philips,deferLastSave:true,offerLanguageChoice:true});};make();}catch{error=true;}TVXInteractionPlugin.setupHandler(new Handler());TVXInteractionPlugin.init();pending.splice(0).forEach(p=>respond(p.id,p.callback));
+TVXPluginTools.onReady(()=>{try{const agent=typeof navigator==='object'&&navigator?navigator.userAgent||'':'',query=typeof location==='object'&&location?location.search||'':'';const philips=/(?:^|[?&])native=1(?:&|$)/.test(query)||/Philips(?:TV)?|NetTV|TPM\d/i.test(agent);make=()=>{controller=createDirect(catalog,base,localStorage,encodeSvg,{preferPip:!philips,preferNative:philips,deferLastSave:true,offerLanguageChoice:true});};make();}catch{error=true;}TVXInteractionPlugin.setupHandler(new Handler());TVXInteractionPlugin.init();pending.splice(0).forEach(p=>respond(p.id,p.callback));
 // Live watchdog for the native MSX player: it has no reconnect of its own.
 const watchdog=setInterval(()=>{if(!controller)return;try{TVXInteractionPlugin.requestData('video',data=>{try{const action=controller.watch(data,Date.now());if(action)TVXInteractionPlugin.executeAction(action);}catch{}});}catch{}},5000);if(watchdog&&typeof watchdog.unref==='function')watchdog.unref();
 let guideBusy=false;
