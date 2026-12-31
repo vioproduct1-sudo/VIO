@@ -68,12 +68,30 @@ export function collectGuide(channels,now=Date.now(),pastHours=1){
  };
 }
 
-export async function downloadGuide(url,channels,fetcher=fetch,pastHours=1){
+export async function downloadGuide(url,channels,fetcher=fetch,pastHours=1,timeoutMs=60000){
  if(!url.startsWith('https://'))throw Error('Для телепрограммы нужна HTTPS-ссылка');
- const res=await fetcher(url,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+ const controller=typeof AbortController==='function'?new AbortController():null;
+ const job={signal:controller?.signal,expired:false,stream:null};
+ let timer;
+ const timeout=new Promise((_,reject)=>{
+  timer=setTimeout(()=>{
+   job.expired=true;
+   reject(Error('Истекло время загрузки телепрограммы'));
+   controller?.abort();
+   job.stream?.cancel().catch(()=>{});
+  },timeoutMs);
+ });
+ try{return await Promise.race([readGuide(url,channels,fetcher,pastHours,job),timeout]);}
+ finally{clearTimeout(timer);}
+}
+
+async function readGuide(url,channels,fetcher,pastHours,job){
+ const res=await fetcher(url,{signal:job.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+ if(job.expired){res.body?.cancel().catch(()=>{});return;}
  if(!res.ok||Number(res.headers.get('content-length'))>LIMIT)throw Error('Телепрограмма недоступна');
  const reader=res.body?.getReader();
  if(!reader)throw Error('Устройство не поддерживает потоковую загрузку телепрограммы');
+ job.stream=reader;
  let stream=reader,total=0,nextYield=512*1024;
  const collector=collectGuide(channels,Date.now(),pastHours),decoder=new TextDecoder();
  try{
@@ -86,16 +104,18 @@ export async function downloadGuide(url,channels,fetcher=fetch,pastHours=1){
     if(compressed.done)controller.close();
     else controller.enqueue(compressed.value);
    },cancel(){return reader.cancel();}});
-   stream=input.pipeThrough(new DecompressionStream('gzip')).getReader();
+   job.stream=stream=input.pipeThrough(new DecompressionStream('gzip')).getReader();
    chunk=await stream.read();
   }
   while(!chunk.done){
+   if(job.expired)return;
    total+=chunk.value.byteLength;
    if(total>LIMIT)throw Error('Телепрограмма слишком большая');
    collector.write(decoder.decode(chunk.value,{stream:true}));
    if(total>=nextYield){nextYield=total+512*1024;await new Promise(resolve=>setTimeout(resolve,0));}
    chunk=await stream.read();
   }
+  if(job.expired)return;
   collector.write(decoder.decode());
   return collector.finish();
  }catch(error){try{await stream.cancel();}catch{}throw error;}

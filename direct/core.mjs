@@ -90,26 +90,31 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
    timeLabel:current?tr('{0}–{1} · прошло {2} мин · осталось {3} мин',formatTime(current.start),formatTime(current.stop),Math.floor((now-current.start)/60000),Math.ceil((current.stop-now)/60000)):''};
  }
  function refreshGuide(){
+  if(!canPlay()||!catalogRows.length)return Promise.resolve();
   if(guideJob?.catalog===catalog)return guideJob.promise;
   if(Date.now()<guideAfter)return Promise.resolve();
   const snapshot=catalog,channels=catalogRows;
   const candidates=guideCandidates();
+  const deadline=Date.now()+10000;
   const job={catalog:snapshot,promise:null};
+  guideJob=job;
   job.promise=(async()=>{
    for(const url of candidates){
     if(!url?.startsWith('https://'))continue;
     try{
-     const next=await downloadGuide(url,channels,options.fetcher);
-     if(catalog!==snapshot)return;
+     const remaining=deadline-Date.now();
+     if(remaining<=0)break;
+     const next=await downloadGuide(url,channels,options.fetcher,1,remaining);
+     if(guideJob!==job||!canPlay()||catalog!==snapshot)return;
      if(!channels.some(channel=>next(channel).length))continue;
+     if(Date.now()>=deadline)break;
      guideSource=next;
      guideAfter=Date.now()+6*3600000;
      return;
-    }catch{if(catalog!==snapshot)return;}
+    }catch{if(guideJob!==job||!canPlay()||catalog!==snapshot)return;}
    }
    if(catalog===snapshot)guideAfter=Date.now()+15*60000;
   })().finally(()=>{if(guideJob===job)guideJob=null;});
-  guideJob=job;
   return job.promise;
  }
  function tickGuide(){
@@ -152,7 +157,7 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
  }
  async function tickArchive(){
   const state=archiveState;
-  if(!state?.loading||state.job)return;
+  if(!canPlay()||!state?.loading||state.job)return;
   state.job=true;
   const {channel}=state;
   const candidates=guideCandidates();
@@ -169,10 +174,11 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
   }
   if(team&&!state.archive)state.note='Для этого канала нужен плейлист TV.Team с архивом.';
   for(const url of state.note?[]:candidates){
+   if(!canPlay()||archiveState!==state||catalog!==state.catalog)return;
    if(!url?.startsWith('https://'))continue;
    try{
     const table=await downloadGuide(url,[channel],options.fetcher,limit/3600);
-    if(archiveState!==state||catalog!==state.catalog)return;
+    if(!canPlay()||archiveState!==state||catalog!==state.catalog)return;
     const now=Date.now(),window=state.archive?state.archive.days*86400000:limit*1000;
     const days=new Map();
     for(const show of table(channel).slice().reverse()){
@@ -226,6 +232,11 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
   }
  }
  indexCatalog();
+ function resetGuide(){
+  archiveState=null;
+  guideJob=null;
+  guideSource=null;guideAfter=0;paintedMinute=-1;
+ }
  function activate(next){
   if(saveTimer){clearTimeout(saveTimer);saveTimer=null;save();}
   storage.setItem(SOURCE_STORAGE,next);
@@ -234,7 +245,7 @@ export function createDirect(bundledCatalog,base,storage,encodeSvg,options={}){
   readViewing();
   migratePlayer();
   playing=null;selected='';category='';onlyFavorites=false;onlyRecent=false;column='channels';
-  guideSource=null;guideAfter=0;paintedMinute=-1;
+  resetGuide();
   frameWindowKey='';startupAutoplayPending=false;
   indexCatalog();
  }
@@ -499,6 +510,7 @@ function applyEntry(entry){if(!entry)return null;if(entry.kind==='guide')return{
  if(id==='entry')return exitRoot();
  if(id==='exitConfirmation')return exitConfirmation();
  if(id==='archive'||id==='archiveGuide'){
+  if(!canPlay())return request('connectRequired');
   const active=id==='archiveGuide'&&playing&&catalogRows.find(row=>row.id===playing.id);
   return openProgrammeArchive(active||channelFor('current'));
  }
@@ -694,7 +706,7 @@ if(d.cmd==='digit'&&/^\d$/.test(d.value)){
  return deferRender?{render:()=>listUpdate(false,'',changed,false)}:listUpdate(false,'',changed);
 }
 if(['listStep','listPick','listNav','categoryAt'].includes(d.cmd)){const cats=!!d.categoryList||d.cmd==='categoryAt',w=listWindow(cats);if(d.cmd==='listNav')return deferRender?{render:()=>listUpdate(cats,d.id,false,false)}:listUpdate(cats,d.id);const at=d.current?w.at:d.cmd==='listStep'?Math.max(0,Math.min(w.list.length-1,w.at+(d.delta<0?-1:1))):w.start+Number(d.index);const c=w.list[at];if(!c||d.cmd==='listStep'&&at===w.at)return null;if(d.cmd==='categoryAt'){category=c.value||'';onlyFavorites=false;selected='';return {...refresh,before:stopHiddenStream()};}if(cats)categoryCursor=c.id;else{selected=c.id;prefs.last=selected;saveLast();}const windowChanged=listWindow(cats).start!==w.start;return deferRender?{render:()=>listUpdate(cats,'',false,false)}:listUpdate(cats,'',windowChanged);}
- if(d.cmd==='volume'||d.cmd==='mute'){if(d.cmd==='volume'){prefs.volume=Math.max(0,Math.min(100,prefs.volume+(d.delta<0?-10:10)));prefs.muted=false;}else prefs.muted=!prefs.muted;save();return{action:'[volume:set:'+prefs.volume+'|volume:'+(prefs.muted?'mute':'unmute')+'|volume:hide|content:data]',data:audio()};}if(d.cmd==='uiFocus'){if(d.view&&uiViews.has(d.view))ui=uiViews.get(d.view);uiFocus=d.id;return redraw();}if(d.cmd==='char'&&(keyboardMode==='server'?/^[a-z0-9.-]$/.test(d.value):/^[A-Za-z0-9_-]$/.test(d.value))&&draft.length<(keyboardMode==='server'?253:256))draft+=d.value;else if(d.cmd==='erase')draft=draft.slice(0,-1);else if(d.cmd==='clearDraft'){draft='';notice='';}else if(d.cmd==='showKey'){showDraft=!showDraft;return{action:'content:data',data:keyboard()};}else if(d.cmd==='caps'){caps=!caps;return{action:'content:data',data:keyboard()};}else if(d.cmd==='saveServer'){const host=draft.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(host&&!validHost(host)){notice='Адрес выглядит неверно. Нужен вид abc123.example.com';return{action:'content:data',data:keyboard()};}try{if(host)storage.setItem('vio.direct.server',host);else storage.removeItem('vio.direct.server');server=host;draft='';}catch{notice='Не удалось сохранить адрес на устройстве.';return{action:'content:data',data:keyboard()};}notice=host?'Сервер сохранён: '+host:'Используется сервер из шаблона.';return{action:'content:request:interaction:admin'};}else if(d.cmd==='saveKey'){if(!valid(draft)){notice='Нужен ключ от 8 до 256 символов: буквы, цифры, _ или -.';return{action:'content:data',data:keyboard()};}try{storage.setItem('vio.direct.key',draft);if(key!==draft){storage.removeItem('vio.direct.subscription');subscription=null;subscriptionNotice='';}key=draft;draft='';}catch{notice='Не удалось сохранить ключ на устройстве.';return{action:'content:data',data:keyboard()};}notice='Ключ сохранён. Доступ к провайдеру ещё не проверен.';return{action:'content:request:interaction:admin'};}else if(d.cmd==='forget'){storage.removeItem('vio.direct.key');storage.removeItem('vio.direct.subscription');subscription=null;subscriptionNotice='';key='';draft='';notice='Ключ удалён.';return{action:'[quiet|content:request:interaction:admin]'};}else if(d.cmd==='nativeFallback'){prefs.playerError=String(d.reason||'Не удалось продолжить поток в VIO.').replace(/https?:\/\/\S+/g,'[адрес скрыт]').slice(0,140);if(d.id&&catalogRows.some(c=>c.id===d.id))selected=d.id;save();return{action:'[quiet|content:data]',data:playerFailure()};}else if(d.cmd==='selected'){selected=d.id;prefs.last=selected;save();return null;}else if(d.cmd==='favorite'){if(!selected){notice='Сначала выберите канал в списке.';return{action:'content:data',data:settings()};}const i=prefs.favorites.indexOf(selected);if(i<0)prefs.favorites.push(selected);else prefs.favorites.splice(i,1);save();notice=i<0?'Канал добавлен в избранное.':'Канал удалён из избранного.';return{action:'content:data',data:settings()};}else if(d.cmd==='category'){category=d.value||'';onlyFavorites=false;selected='';return refresh;}else if(d.cmd==='toggle'&&['large','fallback','resume'].includes(d.key)){if(d.key==='fallback'&&!prefs.fallback)return{action:'content:data',data:playerFailure(true)};prefs[d.key]=!prefs[d.key];if(d.key==='large'&&!prefs.large)prefs.fontSize='normal';if(d.key==='fallback')prefs.playerError='';save();return{action:'content:data',data:d.key==='large'?appearance():settings()};}else return null;
+ if(d.cmd==='volume'||d.cmd==='mute'){if(d.cmd==='volume'){prefs.volume=Math.max(0,Math.min(100,prefs.volume+(d.delta<0?-10:10)));prefs.muted=false;}else prefs.muted=!prefs.muted;save();return{action:'[volume:set:'+prefs.volume+'|volume:'+(prefs.muted?'mute':'unmute')+'|volume:hide|content:data]',data:audio()};}if(d.cmd==='uiFocus'){if(d.view&&uiViews.has(d.view))ui=uiViews.get(d.view);uiFocus=d.id;return redraw();}if(d.cmd==='char'&&(keyboardMode==='server'?/^[a-z0-9.-]$/.test(d.value):/^[A-Za-z0-9_-]$/.test(d.value))&&draft.length<(keyboardMode==='server'?253:256))draft+=d.value;else if(d.cmd==='erase')draft=draft.slice(0,-1);else if(d.cmd==='clearDraft'){draft='';notice='';}else if(d.cmd==='showKey'){showDraft=!showDraft;return{action:'content:data',data:keyboard()};}else if(d.cmd==='caps'){caps=!caps;return{action:'content:data',data:keyboard()};}else if(d.cmd==='saveServer'){const host=draft.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(host&&!validHost(host)){notice='Адрес выглядит неверно. Нужен вид abc123.example.com';return{action:'content:data',data:keyboard()};}try{if(host)storage.setItem('vio.direct.server',host);else storage.removeItem('vio.direct.server');server=host;draft='';}catch{notice='Не удалось сохранить адрес на устройстве.';return{action:'content:data',data:keyboard()};}notice=host?'Сервер сохранён: '+host:'Используется сервер из шаблона.';return{action:'content:request:interaction:admin'};}else if(d.cmd==='saveKey'){if(!valid(draft)){notice='Нужен ключ от 8 до 256 символов: буквы, цифры, _ или -.';return{action:'content:data',data:keyboard()};}try{storage.setItem('vio.direct.key',draft);if(key!==draft){storage.removeItem('vio.direct.subscription');subscription=null;subscriptionNotice='';}key=draft;draft='';}catch{notice='Не удалось сохранить ключ на устройстве.';return{action:'content:data',data:keyboard()};}notice='Ключ сохранён. Доступ к провайдеру ещё не проверен.';return{action:'content:request:interaction:admin'};}else if(d.cmd==='forget'){storage.removeItem('vio.direct.key');storage.removeItem('vio.direct.subscription');subscription=null;subscriptionNotice='';key='';if(source!=='tvTeam')resetGuide();draft='';notice='Ключ удалён.';return{action:'[quiet|content:request:interaction:admin]'};}else if(d.cmd==='nativeFallback'){prefs.playerError=String(d.reason||'Не удалось продолжить поток в VIO.').replace(/https?:\/\/\S+/g,'[адрес скрыт]').slice(0,140);if(d.id&&catalogRows.some(c=>c.id===d.id))selected=d.id;save();return{action:'[quiet|content:data]',data:playerFailure()};}else if(d.cmd==='selected'){selected=d.id;prefs.last=selected;save();return null;}else if(d.cmd==='favorite'){if(!selected){notice='Сначала выберите канал в списке.';return{action:'content:data',data:settings()};}const i=prefs.favorites.indexOf(selected);if(i<0)prefs.favorites.push(selected);else prefs.favorites.splice(i,1);save();notice=i<0?'Канал добавлен в избранное.':'Канал удалён из избранного.';return{action:'content:data',data:settings()};}else if(d.cmd==='category'){category=d.value||'';onlyFavorites=false;selected='';return refresh;}else if(d.cmd==='toggle'&&['large','fallback','resume'].includes(d.key)){if(d.key==='fallback'&&!prefs.fallback)return{action:'content:data',data:playerFailure(true)};prefs[d.key]=!prefs[d.key];if(d.key==='large'&&!prefs.large)prefs.fontSize='normal';if(d.key==='fallback')prefs.playerError='';save();return{action:'content:data',data:d.key==='large'?appearance():settings()};}else return null;
  keyboard(true);return redraw('field');}
  function authorizeAdmin(pin){if(Date.now()<pinBlockedUntil){pinNotice='Слишком много попыток. Подождите 30 секунд.';return false;}const finish=ok=>{pinDraft='';if(ok){adminUntil=Date.now()+600000;pinFailures=0;pinNotice='';}else{pinNotice='Неверный PIN.';if(++pinFailures>=3){pinBlockedUntil=Date.now()+30000;pinFailures=0;pinNotice='Три ошибки. Повторите через 30 секунд.';}}return !!ok;};if(!adminPinConfig&&!options.verifyAdminPin){pin=String(pin);pinDraft='';if(!/^\d{8}$/.test(pin)){pinNotice='Нужно ввести ровно 8 цифр.';return false;}if(!pinSetupFirst){pinSetupFirst=pin;pinNotice='Повторите новый PIN для подтверждения.';return false;}if(pin!==pinSetupFirst){pinSetupFirst='';pinNotice='PIN не совпал. Введите новый код заново.';return false;}pinSetupFirst='';return createAdminPinConfig(pin).then(config=>{storage.setItem('vio.direct.adminPin',JSON.stringify(config));adminPinConfig=config;return finish(true);}).catch(()=>{pinNotice='Не удалось сохранить PIN. Повторите ввод.';pinDraft='';return false;});}const result=options.verifyAdminPin?options.verifyAdminPin(String(pin)):verifyAdminPin(String(pin),adminPinConfig);return result&&typeof result.then==='function'?result.then(finish):finish(result);}
  return{request,commit,watch,observeLibrary:library.observe,translate:tr,pairing:activePairing,importSetup,authorizeAdmin,refreshSubscription,saveTvTeam,tickGuide,tickArchive,flush(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;save();}}};
