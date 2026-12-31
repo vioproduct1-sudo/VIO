@@ -1,0 +1,308 @@
+diff --git a/work/android/diagnostics.js b/work/android/diagnostics.js
+new file mode 100644
+index 0000000..6f59c55
+--- /dev/null
++++ b/work/android/diagnostics.js
+@@ -0,0 +1,122 @@
++(function () {
++  'use strict';
++  var video = document.getElementById('video');
++  var panel, previous, selected, show, close, report, category, held;
++  var messages = {
++    offline: ['Нет сети', 'Проверьте Wi-Fi или кабель ТВ.'],
++    server: ['Ошибка сервера', 'Повторите попытку позже.'],
++    format: ['Формат не поддерживается', 'Попробуйте другой канал или качество.'],
++    unknown: ['Причина не определена', 'Проверьте подключение и повторите попытку.']
++  };
++  function retainFocus(event) {
++    if (event.target === window || panel.contains(event.target)) return;
++    if (!document.body.contains(previous)) previous = event.target;
++    selected.focus();
++  }
++  var previousParent, previousIndex;
++  var controls = 'button, a[href], input, select, textarea, [tabindex]';
++  function restoreFocus(target) {
++    if (!target || target === document.body || !document.body.contains(target) ||
++        target.disabled || target.closest('[hidden], [inert], [aria-hidden="true"]') ||
++        !target.getClientRects().length || getComputedStyle(target).visibility !== 'visible') return false;
++    target.focus();
++    return document.activeElement === target;
++  }
++  function dismiss() {
++    window.removeEventListener('focus', retainFocus, true);
++    panel.parentNode.removeChild(panel);
++    panel = null;
++    var candidates = previousParent && previousParent.querySelectorAll(controls);
++    if (!restoreFocus(previous) && !(candidates && restoreFocus(candidates[previousIndex]))) {
++      restoreFocus(document.getElementById('sourceFavorites')) ||
++        Array.prototype.some.call(document.querySelectorAll(controls), restoreFocus);
++    }
++    previousParent = null;
++    previous = selected = show = close = report = category = null;
++  }
++  function select(button) {
++    selected = button;
++    show.style.background = button === show ? '#145dbe' : '#192337';
++    close.style.background = button === close ? '#145dbe' : '#192337';
++    button.focus();
++  }
++  function add(tag, label) {
++    var node = document.createElement(tag);
++    node.textContent = label;
++    panel.appendChild(node);
++    return node;
++  }
++  function open(kind) {
++    if (panel) {
++      if (kind === category || kind === 'unknown') return;
++      dismiss();
++    }
++    previous = document.activeElement;
++    previousParent = previous && previous.parentElement;
++    previousIndex = previousParent ?
++      Array.prototype.indexOf.call(previousParent.querySelectorAll(controls), previous) : -1;
++    category = kind;
++    panel = document.createElement('section');
++    panel.id = 'vioDiagnosis';
++    panel.setAttribute('role', 'dialog');
++    panel.setAttribute('aria-modal', 'true');
++    panel.setAttribute('aria-label', 'Диагностика подключения');
++    panel.style.cssText = 'position:fixed;inset:0;top:0;left:0;width:100%;height:100%;box-sizing:border-box;padding:10vh 8vw;background:#101929;color:white;text-align:center;z-index:2147483647;font:3.6vh/1.5 sans-serif';
++    document.body.appendChild(panel);
++    add('h2', messages[kind][0]);
++    add('p', messages[kind][1]);
++    report = add('pre', 'Отчёт можно показать поддержке.');
++    show = add('button', 'Показать отчёт');
++    close = add('button', 'Закрыть');
++    [show, close].forEach(function (button) {
++      button.style.cssText = 'margin:1vh;padding:1.5vh 3vw;font:inherit;border:3px solid white;color:white';
++    });
++    show.onclick = function () {
++      var fields = Object.create(null);
++      fields.category = category;
++      fields.version = '1.4.56';
++      fields.capability = typeof video.canPlayType === 'function' ? 'html5-video' : 'unknown';
++      fields.event = 'connection_check';
++      report.textContent = JSON.stringify(fields, null, 2);
++      select(close);
++    };
++    close.onclick = dismiss;
++    window.addEventListener('focus', retainFocus, true);
++    select(show);
++  }
++  function failure(status, code) {
++    if (navigator.onLine === false) open('offline');
++    else if (typeof status === 'number' && status >= 500 && status <= 599 && status % 1 === 0) open('server');
++    else if (code === 4) open('format');
++    else open('unknown');
++  }
++  window.vioDiagnosisCheck = failure;
++  window.vioDiagnosisWatch = function (request) {
++    request.addEventListener('loadend', function () {
++      if (request.status >= 500 && !video.paused && !video.ended && !video.error) return;
++      if (request.status >= 500 || (request.status === 0 && navigator.onLine === false)) failure(request.status);
++    });
++  };
++  video.addEventListener('error', function () {
++    var code = video.error && video.error.code;
++    if (code !== 1) failure(0, code);
++  });
++  window.addEventListener('offline', function () { open('offline'); });
++  function key(event) {
++    var code = event.keyCode || event.which;
++    if (!panel && held !== code) return;
++    if (!panel && event.type === 'keydown' && !event.repeat) { held = null; return; }
++    if (event.type === 'keyup' && held === code) held = null;
++    event.preventDefault();
++    event.stopImmediatePropagation();
++    if (!panel || event.type !== 'keydown' || event.repeat) return;
++    if (code === 37 || code === 38) select(show);
++    if (code === 39 || code === 40) select(close);
++    if (code === 13 || code === 23) { held = code; selected.click(); }
++    if ([4, 8, 27, 461, 10009].indexOf(code) !== -1 || event.key === 'GoBack') {
++      held = code;
++      dismiss();
++    }
++  }
++  ['keydown', 'keyup', 'keypress'].forEach(function (type) { window.addEventListener(type, key, true); });
++}());
+diff --git a/base/android/guide-parser.js b/work/android/guide-parser.js
+index e5ebbda..95f05a2 100644
+--- a/base/android/guide-parser.js
++++ b/work/android/guide-parser.js
+@@ -40,7 +40,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
+       var start = xmlTime(attrs.start), stop = xmlTime(attrs.stop);
+       if (stop > earliest && start < limit && stop > start) programme = {id: attrs.channel, start: start, stop: stop, title: ''};
+     }
+-    if ((channelId && tag.name === 'display-name') || (programme && !programme.title && tag.name === 'title')) {
++    if ((channelId && tag.name === 'display-name') || (programme && ((!programme.title && tag.name === 'title') || tag.name === 'category'))) {
+       field = tag.name; value = '';
+     }
+   };
+@@ -57,7 +57,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
+           else if (aliases[key] !== channelId) aliases[key] = null;
+           ids[channelId] = true;
+         }
+-      } else programme.title = value.trim();
++      } else programme[field] = value.trim();
+       field = '';
+     }
+     if (tag === 'channel') channelId = '';
+@@ -100,7 +100,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
+       var channel = /\bchannel\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(match[0]);
+       if (channel && !ids[channel[1] || channel[2]] && !/&/.test(channel[1] || channel[2])) continue;
+       var title = /<title(?:\s[^>]*)?>[\s\S]*?<\/title>/.exec(complete.slice(contentStart, end));
+-      if (title) parser.write(match[0] + title[0] + close);
++      if (title) { var cat = /<category(?:\s+lang=["\x27][\w-]{1,16}["\x27])?\s*>[^<&]{1,80}<\/category>/.exec(complete.slice(contentStart,end)); parser.write(match[0] + title[0] + (cat ? cat[0] : "") + close); }
+     }
+   }
+   var gzip = bytes[0] === 31 && bytes[1] === 139;
+diff --git a/base/android/index.html b/work/android/index.html
+index 0668983..f1b4603 100644
+--- a/base/android/index.html
++++ b/work/android/index.html
+@@ -6,6 +6,9 @@
+   <meta name="viewport" content="width=1920, user-scalable=no">
+   <title>VIO PLAY</title>
+   <link rel="stylesheet" href="styles.css">
++  <link rel="stylesheet" href="sofa.css">
++  <script defer src="sofa.js"></script>
++<style>html[data-slow-tv] *,html[data-slow-tv] *::before,html[data-slow-tv] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}</style>
+ </head>
+ <body>
+   <div id="app">
+@@ -149,7 +152,9 @@
+               <button class="focusable" data-theme="vio-graphite">Графит</button>
+               <button class="focusable" id="themeFolder">Тематические ›</button>
+             </div>
++            <button id="slowTV" class="secondary focusable" aria-pressed="false">Слабый ТВ</button>
+             <label class="check"><input id="lightMode" class="focusable" type="checkbox"> Облегчённый режим</label>
++            <button id="sofa" class="secondary focusable" aria-pressed="false">Читаемость с дивана</button>
+           </div>
+           <div class="settings-card">
+             <h2>Обновления</h2>
+@@ -157,6 +162,7 @@
+             <h2>Общие настройки</h2>
+             <p>Подписки, медиатека, воспроизведение и доступ к каналам 18+</p>
+             <button id="openGeneral" class="secondary focusable">Открыть по PIN</button>
++            <button id="onlyStart" class="secondary focusable">Только ТВ</button>
+           </div>
+         </div>
+       </section>
+@@ -204,6 +210,7 @@
+ 
+   <div id="sideClock" class="side-clock" aria-label="Время" hidden></div>
+   <video id="video" playsinline></video>
++  <section id="onlyTV" role="dialog" aria-modal="true" hidden></section>
+   <div id="playerOverlay" class="player-overlay" tabindex="-1">
+     <div id="playerHud" class="player-hud">
+       <div><span id="playerLive" class="live-badge"><span></span> В ЭФИРЕ</span><h2 id="playerTitle">VIO</h2><p id="playerMeta"></p><p id="playerDescription" class="player-description" hidden></p><p id="playerTime"></p><div id="playbackTrack" hidden><span></span></div><p id="playerHelp"></p></div>
+@@ -248,7 +255,7 @@
+       <div class="button-pair"><button id="voiceListen" class="secondary focusable" hidden>Повторить диктовку</button><button id="runVoiceCommand" class="primary focusable">Выполнить</button><button id="closeVoice" class="secondary focusable">Закрыть</button></div>
+     </section>
+   </div>
+-  <div id="releaseBox" role="dialog" aria-modal="true" hidden><section class="settings-card"><h2 id="releaseTitle"></h2><p id="releaseText"></p><div id="releaseQR"></div><button id="releaseYes" class="primary focusable">Обновить</button> <button id="releaseNo" class="secondary focusable">Отмена</button></section></div><script src="qrcode.js"></script>
++  <div id="releaseBox" role="dialog" aria-modal="true" hidden><section class="settings-card"><h2 id="releaseTitle"></h2><p id="releaseText"></p><div id="releaseQR"></div><button id="releaseYes" class="primary focusable">Обновить</button> <button id="releaseNo" class="secondary focusable">Отмена</button></section></div><script src="diagnostics.js"></script><script src="qrcode.js"></script>
+   <script src="sax.js"></script>
+   <script src="pako_inflate.es5.min.js"></script>
+   <script src="guide-parser.js"></script>
+diff --git a/work/android/sofa.css b/work/android/sofa.css
+new file mode 100644
+index 0000000..e053157
+--- /dev/null
++++ b/work/android/sofa.css
+@@ -0,0 +1,39 @@
++#sofa { width:100%; min-height:48px; font-size:22px; }
++html.sofa #app #view-tv .focusable,
++html.sofa #app #mainNav .nav-item,
++#sofa {
++  background:#101927 !important;
++  color:white !important;
++  font-size:1.45vw !important;
++}
++html.sofa #app #view-tv .selected,
++html.sofa #app #mainNav .active { background:#234966 !important; }
++html.sofa #app #view-tv .channel-name {
++  font-size:1.65vw !important;
++  color:inherit !important;
++  direction:ltr;
++  white-space:pre;
++  overflow:hidden;
++  text-overflow:ellipsis;
++}
++html.sofa #app #view-tv .channel-group { display:none; }
++html.sofa #app #view-tv #nowTitle {
++  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
++}
++html.sofa #app #mainNav .nav-item { min-width:0; padding:0 12px; }
++html.sofa body #app #view-preferences .focusable:focus,
++html.sofa body #app #view-tv .focusable:focus,
++html.sofa body #app #mainNav .nav-item:focus,
++body #app #sofa:focus {
++  outline:4px solid #ffde45 !important;
++  outline-offset:-4px;
++  background:#06101e !important;
++  color:white !important;
++  transform:none !important;
++}
++html.sofa #view-tv *, html.sofa #mainNav *, html.sofa #view-preferences * { transition:none !important; animation:none !important; }
++@media (max-width:1400px) {
++  html.sofa #app #view-tv .focusable,
++  html.sofa #app #mainNav .nav-item, #sofa { font-size:21px !important; }
++  html.sofa #app #view-tv .channel-name { font-size:25px !important; }
++}
+diff --git a/work/android/sofa.js b/work/android/sofa.js
+new file mode 100644
+index 0000000..bdedd52
+--- /dev/null
++++ b/work/android/sofa.js
+@@ -0,0 +1,18 @@
++(function () {
++  'use strict';
++  var button = document.getElementById('sofa');
++  var key = 'vio.play.sofa';
++  function apply(on) {
++    document.documentElement.classList.toggle('sofa', on);
++    button.setAttribute('aria-pressed', String(on));
++    button.textContent = 'Читаемость с дивана · ' + (on ? 'Вкл' : 'Выкл');
++  }
++  try { apply(localStorage.getItem(key) === '1'); }
++  catch (error) { apply(false); }
++  button.onclick = function () {
++    var on = button.getAttribute('aria-pressed') !== 'true';
++    apply(on);
++    try { localStorage.setItem(key, on ? '1' : '0'); }
++    catch (error) { button.textContent += ' (до перезапуска)'; }
++  };
++}());
+diff --git a/base/android/styles.css b/work/android/styles.css
+index 0bd3e55..391a8c1 100644
+--- a/base/android/styles.css
++++ b/work/android/styles.css
+@@ -646,3 +646,26 @@ body:not(.theme-magic) .sidebar .focusable:focus {border-color:white;box-shadow:
+ 
+ html.native-library, html.native-library body { background: transparent !important; }
+ .native-library #app, .native-library #video, .native-preview #video { visibility: hidden; }
++
++#stylesList.with-aurora button {height:66px}
++#stylesList [data-theme="vio-winter"] {background:linear-gradient(90deg,#06162f,rgba(3,19,46,.45)),url(aurora-v3.jpg) center 25% / cover;color:white}
++body.theme-winter {background:#071630 url(aurora-v3.jpg) center / cover}
++.theme-winter #app {background:linear-gradient(180deg,rgba(0,9,31,.08),rgba(0,9,31,.45))}
++.theme-winter .topbar,.theme-winter .sidebar,.theme-winter .channels-panel,.theme-winter .wide-panel,.theme-winter .settings-card,.theme-winter .now-card {background:linear-gradient(140deg,rgba(13,48,77,.81),rgba(3,16,41,.91));border:1px solid rgba(167,229,255,.48);border-radius:20px;color:white}
++.theme-winter .channel,.theme-winter .category {background:rgba(43,88,121,.43);color:white}
++body.theme-winter .focusable:focus,body.theme-winter .sidebar .focusable:focus,body.theme-winter #stylesList button:focus {background:linear-gradient(115deg,#ffce78,#fff1bc,#efb64e);color:#112039;border-color:#fff5ce;box-shadow:inset 0 0 0 2px #fff4cc}
++.theme-winter .channel:focus .channel-group,.theme-winter .channel:focus .channel-play {color:#1b3652}
++.theme-winter .channel:focus .channel-logo {background:#092340;color:#ffe5a3}
++.theme-winter .preview-placeholder {overflow:hidden;background:linear-gradient(transparent 57%,#021127),url(aurora-v3.jpg) center / cover;border-radius:16px}
++.theme-winter .preview-placeholder:before {content:"2027";position:absolute;top:14%;right:8%;color:#ffebb4;font:italic 4vw/1 Georgia,serif;text-shadow:0 2px 6px #03122a}
++.theme-winter .preview-placeholder span {position:absolute;bottom:7%;color:white;font-size:18px}
++.theme-winter .now-logo.fallback {display:none}
++.theme-winter .program-progress span {background:#ffd17a}
++.theme-winter .now-card p {color:#d7efff}
++
++#onlyTV { position: absolute; z-index: 40; top: 0; left: 0; width: 100%; height: 100%;
++  background: #10152a; color: white; text-align: center; padding-top: 85px; font-size: 40px; }
++#onlyTV button { display: block; width: 1200px; height: 112px; margin: 24px auto;
++  border-radius: 22px; background: #263457; color: white; font-size: 44px;
++  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 42px; }
++#onlyTV button:focus { background: white; color: #10152a; outline: 7px solid #68e3ff; }

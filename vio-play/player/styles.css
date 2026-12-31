@@ -572,3 +572,9 @@ body.theme-classic .sidebar .category-header,body.theme-classic .sidebar .catego
 body:not(.theme-magic) .sidebar .focusable:focus {border-color:white;box-shadow:inset 0 0 0 3px #fff,inset 0 0 20px rgba(255,255,255,.3)}
 .theme-magic .sidebar .category-header{border-top:1px solid #bb9958}
 .theme-magic .sidebar .source-tab{border:1px solid #bb9958}
+#onlyTV { position: absolute; z-index: 40; top: 0; left: 0; width: 100%; height: 100%;
+  background: #10152a; color: white; text-align: center; padding-top: 85px; font-size: 40px; }
+#onlyTV button { display: block; width: 1200px; height: 112px; margin: 24px auto;
+  border-radius: 22px; background: #263457; color: white; font-size: 44px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 42px; }
+#onlyTV button:focus { background: white; color: #10152a; outline: 7px solid #68e3ff; }

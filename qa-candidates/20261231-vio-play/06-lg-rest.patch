@@ -1,0 +1,286 @@
+diff --git a/work/lg/diagnostics.js b/work/lg/diagnostics.js
+new file mode 100644
+index 0000000..5076da6
+--- /dev/null
++++ b/work/lg/diagnostics.js
+@@ -0,0 +1,122 @@
++(function () {
++  'use strict';
++  var video = document.getElementById('video');
++  var panel, previous, selected, show, close, report, category, held;
++  var messages = {
++    offline: ['Нет сети', 'Проверьте Wi-Fi или кабель ТВ.'],
++    server: ['Ошибка сервера', 'Повторите попытку позже.'],
++    format: ['Формат не поддерживается', 'Попробуйте другой канал или качество.'],
++    unknown: ['Причина не определена', 'Проверьте подключение и повторите попытку.']
++  };
++  function retainFocus(event) {
++    if (event.target === window || panel.contains(event.target)) return;
++    if (!document.body.contains(previous)) previous = event.target;
++    selected.focus();
++  }
++  var previousParent, previousIndex;
++  var controls = 'button, a[href], input, select, textarea, [tabindex]';
++  function restoreFocus(target) {
++    if (!target || target === document.body || !document.body.contains(target) ||
++        target.disabled || target.closest('[hidden], [inert], [aria-hidden="true"]') ||
++        !target.getClientRects().length || getComputedStyle(target).visibility !== 'visible') return false;
++    target.focus();
++    return document.activeElement === target;
++  }
++  function dismiss() {
++    window.removeEventListener('focus', retainFocus, true);
++    panel.parentNode.removeChild(panel);
++    panel = null;
++    var candidates = previousParent && previousParent.querySelectorAll(controls);
++    if (!restoreFocus(previous) && !(candidates && restoreFocus(candidates[previousIndex]))) {
++      restoreFocus(document.getElementById('sourceFavorites')) ||
++        Array.prototype.some.call(document.querySelectorAll(controls), restoreFocus);
++    }
++    previousParent = null;
++    previous = selected = show = close = report = category = null;
++  }
++  function select(button) {
++    selected = button;
++    show.style.background = button === show ? '#145dbe' : '#192337';
++    close.style.background = button === close ? '#145dbe' : '#192337';
++    button.focus();
++  }
++  function add(tag, label) {
++    var node = document.createElement(tag);
++    node.textContent = label;
++    panel.appendChild(node);
++    return node;
++  }
++  function open(kind) {
++    if (panel) {
++      if (kind === category || kind === 'unknown') return;
++      dismiss();
++    }
++    previous = document.activeElement;
++    previousParent = previous && previous.parentElement;
++    previousIndex = previousParent ?
++      Array.prototype.indexOf.call(previousParent.querySelectorAll(controls), previous) : -1;
++    category = kind;
++    panel = document.createElement('section');
++    panel.id = 'vioDiagnosis';
++    panel.setAttribute('role', 'dialog');
++    panel.setAttribute('aria-modal', 'true');
++    panel.setAttribute('aria-label', 'Диагностика подключения');
++    panel.style.cssText = 'position:fixed;inset:0;top:0;left:0;width:100%;height:100%;box-sizing:border-box;padding:10vh 8vw;background:#101929;color:white;text-align:center;z-index:2147483647;font:3.6vh/1.5 sans-serif';
++    document.body.appendChild(panel);
++    add('h2', messages[kind][0]);
++    add('p', messages[kind][1]);
++    report = add('pre', 'Отчёт можно показать поддержке.');
++    show = add('button', 'Показать отчёт');
++    close = add('button', 'Закрыть');
++    [show, close].forEach(function (button) {
++      button.style.cssText = 'margin:1vh;padding:1.5vh 3vw;font:inherit;border:3px solid white;color:white';
++    });
++    show.onclick = function () {
++      var fields = Object.create(null);
++      fields.category = category;
++      fields.version = '1.4.54';
++      fields.capability = typeof video.canPlayType === 'function' ? 'html5-video' : 'unknown';
++      fields.event = 'connection_check';
++      report.textContent = JSON.stringify(fields, null, 2);
++      select(close);
++    };
++    close.onclick = dismiss;
++    window.addEventListener('focus', retainFocus, true);
++    select(show);
++  }
++  function failure(status, code) {
++    if (navigator.onLine === false) open('offline');
++    else if (typeof status === 'number' && status >= 500 && status <= 599 && status % 1 === 0) open('server');
++    else if (code === 4) open('format');
++    else open('unknown');
++  }
++  window.vioDiagnosisCheck = failure;
++  window.vioDiagnosisWatch = function (request) {
++    request.addEventListener('loadend', function () {
++      if (request.status >= 500 && !video.paused && !video.ended && !video.error) return;
++      if (request.status >= 500 || (request.status === 0 && navigator.onLine === false)) failure(request.status);
++    });
++  };
++  video.addEventListener('error', function () {
++    var code = video.error && video.error.code;
++    if (code !== 1) failure(0, code);
++  });
++  window.addEventListener('offline', function () { open('offline'); });
++  function key(event) {
++    var code = event.keyCode || event.which;
++    if (!panel && held !== code) return;
++    if (!panel && event.type === 'keydown' && !event.repeat) { held = null; return; }
++    if (event.type === 'keyup' && held === code) held = null;
++    event.preventDefault();
++    event.stopImmediatePropagation();
++    if (!panel || event.type !== 'keydown' || event.repeat) return;
++    if (code === 37 || code === 38) select(show);
++    if (code === 39 || code === 40) select(close);
++    if (code === 13 || code === 23) { held = code; selected.click(); }
++    if ([4, 8, 27, 461, 10009].indexOf(code) !== -1 || event.key === 'GoBack') {
++      held = code;
++      dismiss();
++    }
++  }
++  ['keydown', 'keyup', 'keypress'].forEach(function (type) { window.addEventListener(type, key, true); });
++}());
+diff --git a/base/lg/guide-parser.js b/work/lg/guide-parser.js
+index cda2156..4ffe2c9 100644
+--- a/base/lg/guide-parser.js
++++ b/work/lg/guide-parser.js
+@@ -1 +1 @@
+-!function(e){"use strict";function r(e){return String(e||"").trim().toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ")}function t(e){return String(e||"").toLowerCase().replace(/ё/g,"е").replace(/(?:\s+(?:hd|sd|uhd|fhd|4k|hevc))+\s*$/i,"").replace(/[^a-zа-я0-9]/g,"")}function n(e){var r=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4}|Z)?$/.exec(e||"");if(!r)return NaN;var t=Date.UTC(+r[1],+r[2]-1,+r[3],+r[4],+r[5],+(r[6]||0)),n=r[7];return n&&"Z"!==n&&(t-=("+"===n[0]?1:-1)*(60*Number(n.slice(1,3))+Number(n.slice(3)))*6e4),t}e.parseVioGuide=function(e,a,i,l){var o=Object.create(null),c=Object.create(null),s=Object.create(null),u=Object.create(null),f=Object.create(null),d=Object.create(null),g=new Uint8Array(e);a.forEach(function(e){e.epgId&&(o[e.epgId]=!0),c[t(e.name)]=!0,e.epgName&&(c[t(e.epgName)]=!0)});var h=sax.parser(!0),m=Date.now(),p=m+648e5,v=0,w=m-36e5*(Number(l)||0),b=!1,I="",x=null,E="",N="";h.ondoctype=function(e){if(/[\[\]]|<!ENTITY/i.test(e))throw Error("Unsupported XMLTV")},h.onopentag=function(e){var r=e.attributes;if("tv"===e.name&&(b=!0),"channel"===e.name&&(I=r.id),"programme"===e.name&&o[r.channel]){var t=n(r.start),a=n(r.stop);a>w&&t<p&&a>t&&(x={id:r.channel,start:t,stop:a,title:""})}(I&&"display-name"===e.name||x&&!x.title&&"title"===e.name)&&(E=e.name,N="")},h.ontext=h.oncdata=function(e){E&&(N=(N+e).slice(0,250))},h.onclosetag=function(e){if(E&&E===e){if("display-name"===e){var n=t(N);if(n&&c[n]){var a=r(N);void 0===u[a]?u[a]=I:u[a]!==I&&(u[a]=null),void 0===s[n]?s[n]=I:s[n]!==I&&(s[n]=null),o[I]=!0}}else x.title=N.trim();E=""}if("channel"===e&&(I=""),"programme"===e&&x){var i=x.id;f[i]||(f[i]=[]),x.title&&f[i].length<(l?2e3:200)&&f[i].push(x),x=null}};var T="",O=!1;function j(e){if((v+=e.length)>1024*(l>24?600:192)*1024)throw Error("XMLTV too large");if(T+=e,!O){var r=T.search(/<programme[\s>]/);if(r<0){if(T.length>4194304)throw Error("Invalid XMLTV header");return}h.write(T.slice(0,r)),T=T.slice(r),O=!0}var t="</programme>",n=T.lastIndexOf(t);if(n<0){if(T.length>1048576)throw Error("Invalid XMLTV programme")}else{n+=12;var a=T.slice(0,n);T=T.slice(n);for(var i,c=/<programme\s[^>]*>/g;i=c.exec(a);){var s=a.indexOf(t,c.lastIndex);if(s<0)break;var u=c.lastIndex;c.lastIndex=s+12;var f=/\bchannel\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(i[0]);if(!f||o[f[1]||f[2]]||/&/.test(f[1]||f[2])){var d=/<title(?:\s[^>]*)?>[\s\S]*?<\/title>/.exec(a.slice(u,s));d&&h.write(i[0]+d[0]+t)}}}}var y=31===g[0]&&139===g[1],L=y?new pako.Inflate({to:"string"}):null,D=y?null:new TextDecoder,M=0;function V(){var e=Math.min(M+131072,g.length),r=g.subarray(M,e);if(L){if(L.push(r,e===g.length),L.err||e===g.length&&!L.ended)throw Error("Invalid gzip")}else j(D.decode(r,{stream:e<g.length}));M=e}function X(){if(h.write(T),h.close(),!b)throw Error("Invalid XMLTV");return Object.keys(f).forEach(function(e){f[e].sort(function(e,r){return e.start-r.start})}),a.forEach(function(e){var n=f[e.epgId]||f[u[r(e.epgName)]]||f[u[r(e.name)]]||f[s[t(e.epgName)]]||f[s[t(e.name)]];n&&(d[e.id]=n)}),d}if(L&&(L.onData=j),!i){for(;M<g.length;)V();return X()}!function e(){var r;try{for(var t=Date.now()+8;M<g.length&&Date.now()<t;)V();if(M<g.length)return void setTimeout(e,0);r=X()}catch(e){r=null}i(r)}()}}(this);
+\ No newline at end of file
++!function(e){"use strict";function r(e){return String(e||"").trim().toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ")}function t(e){return String(e||"").toLowerCase().replace(/ё/g,"е").replace(/(?:\s+(?:hd|sd|uhd|fhd|4k|hevc))+\s*$/i,"").replace(/[^a-zа-я0-9]/g,"")}function n(e){var r=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4}|Z)?$/.exec(e||"");if(!r)return NaN;var t=Date.UTC(+r[1],+r[2]-1,+r[3],+r[4],+r[5],+(r[6]||0)),n=r[7];return n&&"Z"!==n&&(t-=("+"===n[0]?1:-1)*(60*Number(n.slice(1,3))+Number(n.slice(3)))*6e4),t}e.parseVioGuide=function(e,a,i,l){var o=Object.create(null),c=Object.create(null),s=Object.create(null),u=Object.create(null),f=Object.create(null),d=Object.create(null),g=new Uint8Array(e);a.forEach(function(e){e.epgId&&(o[e.epgId]=!0),c[t(e.name)]=!0,e.epgName&&(c[t(e.epgName)]=!0)});var h=sax.parser(!0),m=Date.now(),p=m+648e5,v=0,w=m-36e5*(Number(l)||0),b=!1,I="",x=null,E="",N="";h.ondoctype=function(e){if(/[\[\]]|<!ENTITY/i.test(e))throw Error("Unsupported XMLTV")},h.onopentag=function(e){var r=e.attributes;if("tv"===e.name&&(b=!0),"channel"===e.name&&(I=r.id),"programme"===e.name&&o[r.channel]){var t=n(r.start),a=n(r.stop);a>w&&t<p&&a>t&&(x={id:r.channel,start:t,stop:a,title:""})}(I&&"display-name"===e.name||x&&(!x.title&&"title"===e.name||"category"===e.name))&&(E=e.name,N="")},h.ontext=h.oncdata=function(e){E&&(N=(N+e).slice(0,250))},h.onclosetag=function(e){if(E&&E===e){if("display-name"===e){var n=t(N);if(n&&c[n]){var a=r(N);void 0===u[a]?u[a]=I:u[a]!==I&&(u[a]=null),void 0===s[n]?s[n]=I:s[n]!==I&&(s[n]=null),o[I]=!0}}else x[E]=N.trim();E=""}if("channel"===e&&(I=""),"programme"===e&&x){var i=x.id;f[i]||(f[i]=[]),x.title&&f[i].length<(l?2e3:200)&&f[i].push(x),x=null}};var T="",O=!1;function j(e){if((v+=e.length)>1024*(l>24?600:192)*1024)throw Error("XMLTV too large");if(T+=e,!O){var r=T.search(/<programme[\s>]/);if(r<0){if(T.length>4194304)throw Error("Invalid XMLTV header");return}h.write(T.slice(0,r)),T=T.slice(r),O=!0}var t="</programme>",n=T.lastIndexOf(t);if(n<0){if(T.length>1048576)throw Error("Invalid XMLTV programme")}else{n+=12;var a=T.slice(0,n);T=T.slice(n);for(var i,c=/<programme\s[^>]*>/g;i=c.exec(a);){var s=a.indexOf(t,c.lastIndex);if(s<0)break;var u=c.lastIndex;c.lastIndex=s+12;var f=/\bchannel\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(i[0]);if(!f||o[f[1]||f[2]]||/&/.test(f[1]||f[2])){var d=/<title(?:\s[^>]*)?>[\s\S]*?<\/title>/.exec(a.slice(u,s));if(d){var cat=/<category(?:\s+lang=["\x27][\w-]{1,16}["\x27])?\s*>[^<&]{1,80}<\/category>/.exec(a.slice(u,s));h.write(i[0]+d[0]+(cat?cat[0]:"")+t)}}}}}var y=31===g[0]&&139===g[1],L=y?new pako.Inflate({to:"string"}):null,D=y?null:new TextDecoder,M=0;function V(){var e=Math.min(M+131072,g.length),r=g.subarray(M,e);if(L){if(L.push(r,e===g.length),L.err||e===g.length&&!L.ended)throw Error("Invalid gzip")}else j(D.decode(r,{stream:e<g.length}));M=e}function X(){if(h.write(T),h.close(),!b)throw Error("Invalid XMLTV");return Object.keys(f).forEach(function(e){f[e].sort(function(e,r){return e.start-r.start})}),a.forEach(function(e){var n=f[e.epgId]||f[u[r(e.epgName)]]||f[u[r(e.name)]]||f[s[t(e.epgName)]]||f[s[t(e.name)]];n&&(d[e.id]=n)}),d}if(L&&(L.onData=j),!i){for(;M<g.length;)V();return X()}!function e(){var r;try{for(var t=Date.now()+8;M<g.length&&Date.now()<t;)V();if(M<g.length)return void setTimeout(e,0);r=X()}catch(e){r=null}i(r)}()}}(this);
+\ No newline at end of file
+diff --git a/base/lg/index.html b/work/lg/index.html
+index 77c16e5..23a103c 100644
+--- a/base/lg/index.html
++++ b/work/lg/index.html
+@@ -6,6 +6,9 @@
+   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+   <title>VIO PLAY</title>
+   <link rel="stylesheet" href="styles.css">
++  <link rel="stylesheet" href="sofa.css">
++  <script defer src="sofa.js"></script>
++<style>html[data-slow-tv] *,html[data-slow-tv] *::before,html[data-slow-tv] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}</style>
+ </head>
+ <body>
+   <div id="app">
+@@ -149,7 +152,9 @@
+               <button class="focusable" data-theme="vio-graphite">Графит</button>
+               <button class="focusable" id="themeFolder">Тематические ›</button>
+             </div>
++            <button id="slowTV" class="secondary focusable" aria-pressed="false">Слабый ТВ</button>
+             <label class="check"><input id="lightMode" class="focusable" type="checkbox"> Облегчённый режим</label>
++            <button id="sofa" class="secondary focusable" aria-pressed="false">Читаемость с дивана</button>
+           </div>
+           <div class="settings-card">
+             <h2>Обновления</h2>
+@@ -157,6 +162,7 @@
+             <h2>Общие настройки</h2>
+             <p>Подписки, медиатека, воспроизведение и доступ к каналам 18+</p>
+             <button id="openGeneral" class="secondary focusable">Открыть по PIN</button>
++            <button id="onlyStart" class="secondary focusable">Только ТВ</button>
+           </div>
+         </div>
+       </section>
+@@ -204,6 +210,7 @@
+ 
+   <div id="sideClock" class="side-clock" aria-label="Время" hidden></div>
+   <video id="video" playsinline></video>
++  <section id="onlyTV" role="dialog" aria-modal="true" hidden></section>
+   <div id="playerOverlay" class="player-overlay" tabindex="-1">
+     <div id="playerHud" class="player-hud">
+       <div><span id="playerLive" class="live-badge"><span></span> В ЭФИРЕ</span><h2 id="playerTitle">VIO</h2><p id="playerMeta"></p><p id="playerDescription" class="player-description" hidden></p><p id="playerTime"></p><div id="playbackTrack" hidden><span></span></div><p id="playerHelp"></p></div>
+@@ -248,7 +255,7 @@
+       <div class="button-pair"><button id="voiceListen" class="secondary focusable" hidden>Повторить диктовку</button><button id="runVoiceCommand" class="primary focusable">Выполнить</button><button id="closeVoice" class="secondary focusable">Закрыть</button></div>
+     </section>
+   </div>
+-  <div id="releaseBox" role="dialog" aria-modal="true" hidden><section class="settings-card"><h2 id="releaseTitle"></h2><p id="releaseText"></p><div id="releaseQR"></div><button id="releaseYes" class="primary focusable">Обновить</button> <button id="releaseNo" class="secondary focusable">Отмена</button></section></div><script src="qrcode.js"></script>
++  <div id="releaseBox" role="dialog" aria-modal="true" hidden><section class="settings-card"><h2 id="releaseTitle"></h2><p id="releaseText"></p><div id="releaseQR"></div><button id="releaseYes" class="primary focusable">Обновить</button> <button id="releaseNo" class="secondary focusable">Отмена</button></section></div><script src="diagnostics.js"></script><script src="qrcode.js"></script>
+   <script src="sax.js"></script>
+   <script src="pako_inflate.es5.min.js"></script>
+   <script src="guide-parser.js"></script>
+diff --git a/work/lg/sofa.css b/work/lg/sofa.css
+new file mode 100644
+index 0000000..e053157
+--- /dev/null
++++ b/work/lg/sofa.css
+@@ -0,0 +1,39 @@
++#sofa { width:100%; min-height:48px; font-size:22px; }
++html.sofa #app #view-tv .focusable,
++html.sofa #app #mainNav .nav-item,
++#sofa {
++  background:#101927 !important;
++  color:white !important;
++  font-size:1.45vw !important;
++}
++html.sofa #app #view-tv .selected,
++html.sofa #app #mainNav .active { background:#234966 !important; }
++html.sofa #app #view-tv .channel-name {
++  font-size:1.65vw !important;
++  color:inherit !important;
++  direction:ltr;
++  white-space:pre;
++  overflow:hidden;
++  text-overflow:ellipsis;
++}
++html.sofa #app #view-tv .channel-group { display:none; }
++html.sofa #app #view-tv #nowTitle {
++  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
++}
++html.sofa #app #mainNav .nav-item { min-width:0; padding:0 12px; }
++html.sofa body #app #view-preferences .focusable:focus,
++html.sofa body #app #view-tv .focusable:focus,
++html.sofa body #app #mainNav .nav-item:focus,
++body #app #sofa:focus {
++  outline:4px solid #ffde45 !important;
++  outline-offset:-4px;
++  background:#06101e !important;
++  color:white !important;
++  transform:none !important;
++}
++html.sofa #view-tv *, html.sofa #mainNav *, html.sofa #view-preferences * { transition:none !important; animation:none !important; }
++@media (max-width:1400px) {
++  html.sofa #app #view-tv .focusable,
++  html.sofa #app #mainNav .nav-item, #sofa { font-size:21px !important; }
++  html.sofa #app #view-tv .channel-name { font-size:25px !important; }
++}
+diff --git a/work/lg/sofa.js b/work/lg/sofa.js
+new file mode 100644
+index 0000000..bdedd52
+--- /dev/null
++++ b/work/lg/sofa.js
+@@ -0,0 +1,18 @@
++(function () {
++  'use strict';
++  var button = document.getElementById('sofa');
++  var key = 'vio.play.sofa';
++  function apply(on) {
++    document.documentElement.classList.toggle('sofa', on);
++    button.setAttribute('aria-pressed', String(on));
++    button.textContent = 'Читаемость с дивана · ' + (on ? 'Вкл' : 'Выкл');
++  }
++  try { apply(localStorage.getItem(key) === '1'); }
++  catch (error) { apply(false); }
++  button.onclick = function () {
++    var on = button.getAttribute('aria-pressed') !== 'true';
++    apply(on);
++    try { localStorage.setItem(key, on ? '1' : '0'); }
++    catch (error) { button.textContent += ' (до перезапуска)'; }
++  };
++}());
+diff --git a/base/lg/styles.css b/work/lg/styles.css
+index 2896c18..6f04c85 100644
+--- a/base/lg/styles.css
++++ b/work/lg/styles.css
+@@ -643,3 +643,26 @@ body.theme-graphite .sidebar .source-tab.selected {color:#171a22}
+ body.theme-graphite .sidebar .category-header,body.theme-graphite .sidebar .category,body.theme-graphite .sidebar .source-tab {border-color:#bc9c60}
+ body.theme-classic .sidebar .category-header,body.theme-classic .sidebar .category,body.theme-classic .sidebar .source-tab {border-color:#5a9fb1}
+ body:not(.theme-magic) .sidebar .focusable:focus {border-color:white;box-shadow:inset 0 0 0 3px #fff,inset 0 0 20px rgba(255,255,255,.3)}
++
++#stylesList.with-aurora button {height:66px}
++#stylesList [data-theme="vio-winter"] {background:linear-gradient(90deg,#06162f,rgba(3,19,46,.45)),url(aurora-v3.jpg) center 25% / cover;color:white}
++body.theme-winter {background:#071630 url(aurora-v3.jpg) center / cover}
++.theme-winter #app {background:linear-gradient(180deg,rgba(0,9,31,.08),rgba(0,9,31,.45))}
++.theme-winter .topbar,.theme-winter .sidebar,.theme-winter .channels-panel,.theme-winter .wide-panel,.theme-winter .settings-card,.theme-winter .now-card {background:linear-gradient(140deg,rgba(13,48,77,.81),rgba(3,16,41,.91));border:1px solid rgba(167,229,255,.48);border-radius:20px;color:white}
++.theme-winter .channel,.theme-winter .category {background:rgba(43,88,121,.43);color:white}
++body.theme-winter .focusable:focus,body.theme-winter .sidebar .focusable:focus,body.theme-winter #stylesList button:focus {background:linear-gradient(115deg,#ffce78,#fff1bc,#efb64e);color:#112039;border-color:#fff5ce;box-shadow:inset 0 0 0 2px #fff4cc}
++.theme-winter .channel:focus .channel-group,.theme-winter .channel:focus .channel-play {color:#1b3652}
++.theme-winter .channel:focus .channel-logo {background:#092340;color:#ffe5a3}
++.theme-winter .preview-placeholder {overflow:hidden;background:linear-gradient(transparent 57%,#021127),url(aurora-v3.jpg) center / cover;border-radius:16px}
++.theme-winter .preview-placeholder:before {content:"2027";position:absolute;top:14%;right:8%;color:#ffebb4;font:italic 4vw/1 Georgia,serif;text-shadow:0 2px 6px #03122a}
++.theme-winter .preview-placeholder span {position:absolute;bottom:7%;color:white;font-size:18px}
++.theme-winter .now-logo.fallback {display:none}
++.theme-winter .program-progress span {background:#ffd17a}
++.theme-winter .now-card p {color:#d7efff}
++
++#onlyTV { position: fixed; z-index: 40; top: 0; left: 0; width: 100%; height: 100%;
++  background: #10152a; color: white; text-align: center; padding-top: 4vh; font-size: 40px; }
++#onlyTV button { display: block; width: 70%; height: 10vh; margin: 2vh auto;
++  border-radius: 22px; background: #263457; color: white; font-size: 4vh;
++  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 42px; }
++#onlyTV button:focus { background: white; color: #10152a; outline: 7px solid #68e3ff; }

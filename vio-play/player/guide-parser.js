@@ -40,7 +40,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
       var start = xmlTime(attrs.start), stop = xmlTime(attrs.stop);
       if (stop > earliest && start < limit && stop > start) programme = {id: attrs.channel, start: start, stop: stop, title: ''};
     }
-    if ((channelId && tag.name === 'display-name') || (programme && !programme.title && tag.name === 'title')) {
+    if ((channelId && tag.name === 'display-name') || (programme && ((!programme.title && tag.name === 'title') || tag.name === 'category'))) {
       field = tag.name; value = '';
     }
   };
@@ -57,7 +57,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
           else if (aliases[key] !== channelId) aliases[key] = null;
           ids[channelId] = true;
         }
-      } else programme.title = value.trim();
+      } else programme[field] = value.trim();
       field = '';
     }
     if (tag === 'channel') channelId = '';
@@ -100,7 +100,7 @@ function parseGuide(buffer, channels, onComplete, pastHours) {
       var channel = /\bchannel\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(match[0]);
       if (channel && !ids[channel[1] || channel[2]] && !/&/.test(channel[1] || channel[2])) continue;
       var title = /<title(?:\s[^>]*)?>[\s\S]*?<\/title>/.exec(complete.slice(contentStart, end));
-      if (title) parser.write(match[0] + title[0] + close);
+      if (title) { var cat = /<category(?:\s+lang=["\x27][\w-]{1,16}["\x27])?\s*>[^<&]{1,80}<\/category>/.exec(complete.slice(contentStart,end)); parser.write(match[0] + title[0] + (cat ? cat[0] : "") + close); }
     }
   }
   var gzip = bytes[0] === 31 && bytes[1] === 139;

@@ -1,0 +1,1059 @@
+diff --git a/base/android/android-runtime.js b/work/android/android-runtime.js
+index f48f300..9e62d9f 100644
+--- a/base/android/android-runtime.js
++++ b/work/android/android-runtime.js
+@@ -56,7 +56,7 @@
+     video.removeAttribute('src');
+     while (video.firstChild) video.removeChild(video.firstChild);
+     video.load();
+-    var session = {token:++librarySerial, video:video, fallback:fallback, position:0,
++    var session = {archiveUrl:url, archiveEvents:new WeakSet(), token:++librarySerial, video:video, fallback:fallback, position:0,
+       duration:NaN, width:0, height:0, paused:false, seeking:false, ended:false, ready:false};
+     var getters = {
+       duration:function () { return session.duration; },
+@@ -123,7 +123,11 @@
+     if (event === 'seeked') session.seeking = false;
+     if (event === 'loadedmetadata') session.ready = true;
+     if (event === 'ended') session.ended = true;
+-    if (event !== 'timeupdate' || !session.seeking) session.video.dispatchEvent(new Event(event));
++    if (event !== 'timeupdate' || !session.seeking) {
++      var notification=new Event(event);
++      session.archiveEvents.add(notification);
++      session.video.dispatchEvent(notification);
++    }
+   }
+   function attachHls(video, url, type, raw, fallback) {
+     if (raw || (type !== 'application/vnd.apple.mpegurl' && !/\.m3u8(?:[?#]|$)/i.test(url))
+@@ -134,10 +138,10 @@
+       if (player === selected) video.play().catch(function () {});
+     });
+     selected.on(Hls.Events.ERROR, function (event, data) {
+-      if (player === selected && data.fatal) { detachStream(); fallback(); }
++      if (player === selected && data.fatal) { window.vioDiagnosisCheck(data.response && data.response.code, data.details === "manifestIncompatibleCodecsError" ? 4 : 0); detachStream(); fallback(); }
+     });
+     selected.loadSource(url);
+-    selected.attachMedia(video);
++    selected.attachMedia(video); selected.archiveSource=url; selected.archiveBlob=video.src;
+     return true;
+   }
+   document.addEventListener('focusin', function (event) {
+@@ -171,6 +175,12 @@
+     attachLibrary: attachLibrary,
+     layoutNativeVideo: layoutNativeVideo,
+     libraryEvent: libraryEvent,
++    archiveMedia:function(video,url,event){
++      if(library)return library.video===video&&library.archiveUrl===url&&library.archiveEvents.has(event);
++      if(player)return player.media===video&&player.archiveSource===url&&
++        player.archiveBlob.indexOf('blob:')===0&&video.currentSrc===player.archiveBlob;
++      return null;
++    },
+     attachHls: attachHls,
+     detachStream: detachStream,
+     pausePlayback: function () { document.getElementById('video').pause(); },
+diff --git a/base/android/app.js b/work/android/app.js
+index 416f3f0..d283a8e 100644
+--- a/base/android/app.js
++++ b/work/android/app.js
+@@ -115,7 +115,7 @@ window.vioReleaseHistory = [
+     "notes": "Прямой эфир работает через встроенный плеер Android."
+   }
+ ]
+-;
++;
+ (function () {
+   'use strict';
+ 
+@@ -140,7 +140,7 @@ window.vioReleaseHistory = [
+     return {
+       key: value.key || '', streamServer: value.streamServer || '099b1e18.edemist.com',
+       vioServer: value.vioServer || '', portal: value.portal || '', format: value.format || 'auto',
+-      tvTeamAccess: value.tvTeamAccess || '', source: value.source === 'tvteam' ? 'tvteam' : 'iedem', light: value.light === true, house: /^(ruby|sapphire|amber|solo|gate|wars)$/.test(value.house) ? value.house : 'emerald', theme: ['vio-classic', 'vio-graphite', 'vio-premium', 'vio-magic'].indexOf(value.theme) >= 0 ? value.theme : 'vio-purple',
++      tvTeamAccess: value.tvTeamAccess || '', source: value.source === 'tvteam' ? 'tvteam' : 'iedem', light: value.light === true, house: /^(ruby|sapphire|amber|solo|gate|wars)$/.test(value.house) ? value.house : 'emerald', theme: ["vio-winter",'vio-classic', 'vio-graphite', 'vio-premium', 'vio-magic'].indexOf(value.theme) >= 0 ? value.theme : 'vio-purple',
+       fallback: value.fallback !== false, autoplay: value.autoplay === true, adultEnabled: value.adultEnabled === true,
+       sideClock: value.sideClock === true, sideClockStyle: value.sideClockStyle === 'white' || value.sideClockStyle === 'gray' ? value.sideClockStyle : 'transparent',
+       channelOrder: value.channelOrder === 'alphabet' || value.channelOrder === 'relevance' ? value.channelOrder : 'provider'
+@@ -159,7 +159,7 @@ window.vioReleaseHistory = [
+   }
+   function xhr(method, url, body, callback) {
+     var request = new XMLHttpRequest();
+-    request.open(method, url, true); request.timeout = 20000;
++    request.open(method, url, true); request.timeout = 20000; window.vioDiagnosisWatch(request);
+     if (method === 'POST') request.setRequestHeader('Content-Type', 'application/json; charset=UTF-8');
+     request.onreadystatechange = function () {
+       if (request.readyState !== 4) return;
+@@ -172,7 +172,7 @@ window.vioReleaseHistory = [
+     try { request.send(body ? JSON.stringify(body) : null); } catch (e) { callback(e); }
+   }
+   function xhrText(url, callback) {
+-    var request = new XMLHttpRequest(); request.open('GET', url, true); request.timeout = 20000;
++    var request = new XMLHttpRequest(); request.open('GET', url, true); request.timeout = 20000; window.vioDiagnosisWatch(request);
+     request.onreadystatechange = function () { if (request.readyState !== 4) return; if (request.status >= 200 && request.status < 300) callback(null, request.responseText); else callback(new Error(request.status ? 'Ошибка HTTP ' + request.status : 'Нет связи с TV.Team')); };
+     request.ontimeout = function () { callback(new Error('TV.Team не ответил вовремя')); }; request.onerror = function () { callback(new Error('Не удалось загрузить плейлист TV.Team')); };
+     try { request.send(); } catch (e) { callback(e); }
+@@ -375,7 +375,7 @@ window.vioReleaseHistory = [
+     if (!Array.isArray(value)) return [];
+     return value.map(function (row, index) { return { id: text(row[0]), number: index + 1, name: text(row[1] || 'Канал'), category: text(row[2] || 'Общие'), epgId: text(row[3]), streamPath: text(row[4]), logo: '' }; }).filter(function (row) { return /^[A-Za-z0-9._~%\/-]{1,300}$/.test(row.streamPath) && row.streamPath.indexOf('..') < 0; });
+   }
+-  function applyPhoneSetup(payload) {
++  function applyPhoneSetup(payload) { if(vioJourney(payload))return;
+     if (!payload || payload.kind !== 'vio-setup' || payload.v !== 1) { qrMessage('Телефон прислал не настройку VIO.', true); return; }
+     var changes = [];
+     if (payload.tvTeam && payload.tvTeam.guideUrl) {
+@@ -391,7 +391,7 @@ window.vioReleaseHistory = [
+     var custom = convertIedem(payload.channels); if (custom.length) { try { store.setItem('vio.webos.iedemCatalog', JSON.stringify(custom)); } catch (e) {} changes.push(custom.length + ' каналов iEdem'); }
+     var team = convertTvTeam(payload.tvTeam); if (team.length) { state.tvTeamChannels = team; config.tvTeamAccess = payload.tvTeam.url || config.tvTeamAccess; try { store.setItem('vio.webos.tvteamCatalog', JSON.stringify(team)); } catch (e) {} config.source = 'tvteam'; changes.push('TV.Team · ' + team.length); }
+     if (!changes.length) { qrMessage('В отправке нет поддерживаемых настроек.', true); return; }
+-    saveConfig(); fillSettings(); state.source = config.source; qrMessage('Готово: ' + changes.join(', ') + '. Открываем VIO…', false);
++    saveConfig(); fillSettings(); archiveUI.reset(); state.source = config.source; qrMessage('Готово: ' + changes.join(', ') + '. Открываем VIO…', false);
+     setTimeout(function () { closeQrSetup(); if (state.source === 'tvteam' && state.tvTeamChannels.length) activateSource('tvteam'); else { state.iedemChannels = []; activateSource('iedem'); } switchView('tv'); showToast('Настройки с телефона применены'); }, 1400);
+   }
+ 
+@@ -433,11 +433,11 @@ window.vioReleaseHistory = [
+   function switchView(name, focus, settingsVerified) {
+     if (name === 'settings' && state.view !== 'settings' && settingsVerified !== true) { openSettingsPin(); return; }
+     var returningToTv = name === 'tv' && state.view !== 'tv';
+-    if (state.view === 'tv' && name !== 'tv') stopPreview();
++    if (state.view === 'tv' && name !== 'tv') { clearTimeout(guideDelay); stopPreview(); }
+     var views = document.querySelectorAll('.view'), nav = document.querySelectorAll('.nav-item'), i;
+     for (i = 0; i < views.length; i++) views[i].className = views[i].id === 'view-' + name ? 'view active-view' : 'view';
+     for (i = 0; i < nav.length; i++) nav[i].className = nav[i].getAttribute('data-view') === (name === 'settings' ? 'preferences' : name) ? 'nav-item focusable active' : 'nav-item focusable';
+-    state.view = name;
++    state.view = name; smart.schedule();
+     if (returningToTv) {
+       if (config.channelOrder === 'relevance' && state.allChannels.length) filterChannels();
+       refreshChannelLogos();
+@@ -523,7 +523,7 @@ window.vioReleaseHistory = [
+     var server = config.streamServer || text(base).replace(/^https?:\/\//, '').replace(/\/$/, '');
+     state.iedemChannels = rows.map(function (row, index) {
+       return {
+-        id: row.id || 'vio_' + index, name: row.name || 'Канал', category: row.category || 'Общие',
++        addedAt: row.addedAt || row.added_at, now: row.now, next: row.next, id: row.id || 'vio_' + index, name: row.name || 'Канал', category: row.category || 'Общие',
+         logo: row.logo || '', number: row.number || index + 1, epgId: row.epgId || '',
+         url: config.key ? 'http://' + server + '/iptv/' + encodeURIComponent(config.key) + '/' + row.streamPath : ''
+       };
+@@ -608,10 +608,10 @@ window.vioReleaseHistory = [
+     state.favoritesMode = false;
+     $('manageFavorites').className = 'favorites-manage focusable';
+     $('categoryLabel').textContent = 'Категории';
+-    state.source = source; config.source = source; saveConfig();
++    archiveUI.reset(); state.source = source; config.source = source; saveConfig();
+     $('sourceIedem').className = 'source-tab focusable' + (source === 'iedem' ? ' selected' : ''); $('sourceTvTeam').className = 'source-tab focusable' + (source === 'tvteam' ? ' selected' : '');
+     $('sourceFavorites').className = 'source-tab favorites-tab focusable';
+-    state.category = 'Все каналы';
++    state.category = 'Все каналы'; smart.schedule();
+     if (sourceChannels(source).length) {
+       catalogUpdated(source, sourceLabel(source));
+       if (source === 'tvteam' && tvTeamUrl(config.tvTeamAccess) && store.getItem('vio.webos.tvTeamArchiveSchema') !== '2') loadTvTeam();
+@@ -630,6 +630,7 @@ window.vioReleaseHistory = [
+   function catalogUpdated(source, label) {
+     var channels = sourceChannels(source);
+     channels.forEach(function (channel) { channel.provider = source; });
++    if (onlyMode && !state.playerItem && $('releaseBox').hidden) onlyShow(onlyList, onlyIndex);
+     if (state.favoritesMode) { renderFavorites(false); return; }
+     if (state.source !== source) return;
+     state.allChannels = channels.filter(channelAllowed);
+@@ -638,7 +639,7 @@ window.vioReleaseHistory = [
+   function openFavorites() {
+     switchView('tv', false);
+     stopPreview();
+-    state.favoritesMode = true;
++    state.favoritesMode = true; smart.schedule();
+     state.favoriteGroupId = '';
+     $('manageFavorites').className = 'favorites-manage focusable active';
+     $('categoryLabel').textContent = 'Папки';
+@@ -817,11 +818,7 @@ window.vioReleaseHistory = [
+     focusControl(focus || $('favoritesDialogClose'));
+   }
+   function finishChannels(message) {
+-    var seen = {}, list = ['Все каналы'];
+-    state.allChannels.forEach(function (channel) {
+-      var category = channel.category || 'Общие'; if (!seen[category]) { seen[category] = true; list.push(category); }
+-    });
+-    state.categories = list; state.category = state.category || 'Все каналы';
++    personalApply();
+     if (state.previewChannel && state.allChannels.indexOf(state.previewChannel) < 0) stopPreview();
+     filterChannels(); renderCategories();
+     if (state.channels.indexOf(state.currentChannel) < 0) selectChannel(state.channels[0] || null, false);
+@@ -836,9 +833,9 @@ window.vioReleaseHistory = [
+       channels.forEach(function (channel) { index[favoriteKey(channel)] = channel; });
+       channels = (favoriteGroup ? favoriteGroup.channels : state.favorites).map(function (key) { return index[key]; }).filter(Boolean);
+     } else if (!state.favoritesMode && state.category !== 'Все каналы') {
+-      channels = channels.filter(function (channel) { return (channel.category || 'Общие') === state.category; });
++      channels = smart.active() ? smart.rows(channels) : channels.filter(function (channel) { return (channel.category || 'Общие') === state.category; });
+     }
+-    state.channels = orderChannels(channels);
++    smart.schedule(); state.channels = orderChannels(channels);
+     renderChannels();
+     if (restoreFocus && !focusChannelRow(selected)) {
+       var first = $('channelList').querySelector('button');
+@@ -856,9 +853,9 @@ window.vioReleaseHistory = [
+   function renderCategories() {
+     var box = $('categoryList'); box.innerHTML = '';
+     box.scrollTop = 0;
+-    state.categories.forEach(function (category) {
++    smart.categories(box,function (category) {
+       var button = document.createElement('button'); button.className = 'category focusable' + (state.category === category ? ' selected' : '');
+-      button.textContent = category;
++      button._category = category; button.textContent = category;
+       button.onclick = function () { chooseCategory(category); };
+       box.appendChild(button);
+     });
+@@ -866,13 +863,13 @@ window.vioReleaseHistory = [
+   function chooseCategory(category) {
+     state.category = category; filterChannels();
+     var buttons = $('categoryList').querySelectorAll('button'), i;
+-    for (i = 0; i < buttons.length; i++) buttons[i].className = 'category focusable' + (buttons[i].textContent === category ? ' selected' : '');
+-    var first = $('channelList').querySelector('.focusable'); if (first) focusControl(first);
++    for (i = 0; i < buttons.length; i++) buttons[i].className = 'category focusable' + (buttons[i]._category === category ? ' selected' : '');
++    var first = $('channelList').querySelector('.focusable'); if (first) focusControl(first); else selectChannel(null,false);
+   }
+   function channelLogo(channel) {
+     var logo = document.createElement('div'); logo.className = 'channel-logo';
+     logo.textContent = text(channel.name).slice(0, 2).toUpperCase();
+-    if (channel.logo) logo.setAttribute('data-logo', channel.logo);
++    if (!smart.active() && channel.logo) logo.setAttribute('data-logo', channel.logo);
+     return logo;
+   }
+   function channelNumber(channel) {
+@@ -947,7 +944,7 @@ window.vioReleaseHistory = [
+       fragment.appendChild(button);
+     });
+     box.appendChild(fragment);
+-    if (!state.channels.length) renderEmpty(box, state.favoritesMode ? 'Выберите канал и нажмите жёлтую кнопку' : 'В этой категории нет каналов');
++    if (!state.channels.length) renderEmpty(box, state.favoritesMode ? 'Выберите канал и нажмите жёлтую кнопку' : smart.empty());
+     else refreshChannelLogos();
+     updateChannelPager();
+   }
+@@ -968,7 +965,7 @@ window.vioReleaseHistory = [
+   }
+   function selectChannel(channel, play) {
+     if (channel && !channelAllowed(channel)) channel = null;
+-    state.currentChannel = channel;
++    state.currentChannel = archiveUI.change(channel);
+     updateChannelPager();
+     $('openArchive').disabled = !(channel && channel.url);
+     if (!channel) {
+@@ -980,14 +977,14 @@ window.vioReleaseHistory = [
+     $('nowTitle').textContent = channelNumber(channel) + ' · ' + channel.name;
+     $('nowGroup').textContent = (channel.category || 'Общие') + ' · ' + sourceLabel(channel.provider);
+     renderProgramme();
+-    if (state.favoritesMode) refreshGuide();
++    if ((slowTVEnabled || state.favoritesMode)) refreshGuide();
+     $('playCurrent').disabled = false; $('nowLogo').innerHTML = '';
+-    $('nowLogo').className = channel.logo ? 'now-logo' : 'now-logo fallback';
+-    if (channel.logo) { var image = document.createElement('img'); image.src = channel.logo; image.onerror = function () { if (!image.parentNode) return; $('nowLogo').className = 'now-logo fallback'; $('nowLogo').textContent = 'VIO'; }; $('nowLogo').appendChild(image); }
++    $('nowLogo').className = !smart.active() && channel.logo ? 'now-logo' : 'now-logo fallback';
++    if (!smart.active() && channel.logo) { var image = document.createElement('img'); image.src = channel.logo; image.onerror = function () { if (!image.parentNode) return; $('nowLogo').className = 'now-logo fallback'; $('nowLogo').textContent = 'VIO'; }; $('nowLogo').appendChild(image); }
+     else $('nowLogo').textContent = 'VIO';
+     $('playCurrent').textContent = state.previewChannel === channel ? 'На весь экран' : 'Включить предпросмотр';
+     if (play) activateChannel(channel);
+-    else if (state.view === 'tv' && config.autoplay && channel.url && state.previewChannel !== channel) startPreview(channel);
++    else if (state.view === 'tv' && !slowTVEnabled && !onlyMode && !smart.active() && config.autoplay && channel.url && state.previewChannel !== channel) startPreview(channel);
+   }
+   function guideUrl(value) {
+     var url = text(value).trim().replace(/^http:\/\/((?:epg\.team|tv\.team)\/)/i, 'https://$1');
+@@ -1009,6 +1006,7 @@ window.vioReleaseHistory = [
+     if (channel.provider === 'tvteam' && !channel.archive) {
+       showToast('Плейлист TV.Team не указал архив для этого канала'); return;
+     }
++    if (!archiveUI.days(channel)) { showToast('Запись недоступна'); return; }
+     var session = {channel: channel, rows: [], loading: true};
+     var candidates = guideCandidates(channel.provider);
+     var hours = channel.provider === 'iedem' ? 96 : Math.min(channel.archive.days, 7) * 24;
+@@ -1034,29 +1032,175 @@ window.vioReleaseHistory = [
+     }
+     loadNext();
+   }
+-  function renderArchive() {
+-    var session = state.archive, grid = $('archiveGrid');
+-    $('archiveHeading').textContent = session.channel.name;
+-    if (!session.rows.length) { renderEmpty(grid, session.loading ? 'Загружаем прошедшие передачи…' : 'Для канала нет записей по телепрограмме'); return; }
+-    grid.innerHTML = ''; grid.scrollTop = 0;
+-    var list = document.createDocumentFragment();
+-    session.rows.forEach(function (programme) {
+-      var date = new Date(programme.start), dateLabel = ('0' + date.getDate()).slice(-2) + '.' + ('0' + (date.getMonth() + 1)).slice(-2);
+-      var row = document.createElement('button'), time = document.createElement('span'), title = document.createElement('strong');
+-      row.className = 'archive-row focusable';
+-      time.textContent = dateLabel + ' · ' + programmeClock(programme.start) + '–' + programmeClock(programme.stop);
+-      title.textContent = programme.title;
+-      row.appendChild(time); row.appendChild(title);
+-      row.onclick = function () {
+-        var channel = session.channel, url = viewing.archiveUrl(channel, programme);
+-        if (!url || !channelAllowed(channel)) { showToast('Запись недоступна'); return; }
+-        openPlayer({name: programme.title, category: channel.category, channelName: channel.name, rating: channel.rating, adult: viewing.isAdult(channel), provider: channel.provider, url: url}, 'archive');
++  var archiveUI=(function(state,viewing,allowed,play,toast,empty,clock,focus){
++  var saved,launch,video;
++  function release(){launch=null;}
++  function reset(){saved=null;release();state.archive=null;}
++  function change(channel){if(channel!==state.currentChannel)reset();return channel;}
++  function days(channel){
++    var depth=channel.provider==='iedem'?4:channel.provider==='tvteam'&&channel.archive&&channel.archive.days;
++    return typeof depth==='number'&&isFinite(depth)&&depth>0?Math.min(depth,7):0;
++  }
++  function valid(channel,row,now){
++    return channel===state.currentChannel&&allowed(channel)&&days(channel)>0&&
++      row.start>=now-days(channel)*86400000&&row.start<row.stop&&row.stop<=now&&
++      !!viewing.archiveUrl(channel,row,now);
++  }
++  function timestamp(){return new Event('archiveSource').timeStamp;}
++  function bind(element,requested,effective){
++    if(!launch||element!==video||launch.item!==state.playerItem||requested!==launch.item.url)return null;
++    var link=document.createElement('a');link.href=effective;
++    launch.since=timestamp();launch.ready=launch.playing=false;
++    return launch.source={href:link.href,requested:requested};
++  }
++  function blob(){
++    var child=video.querySelector('source');
++    var url=video.src||(child&&child.src);
++    return url&&url.indexOf('blob:')===0?url:null;
++  }
++  function attached(source,player){
++    if(source&&launch&&launch.source===source&&source.hls===player&&player.media===video){
++      var url=blob();
++      if(url&&(!source.assigned||source.assigned===url))source.blob=url;
++    }
++  }
++  function media(event){
++    var item=state.playerItem;
++    if(!launch||launch.item!==item||launch.session!==state.archive||state.playerSource!=='archive'||
++       item.archiveChannel!==state.currentChannel||event.timeStamp<launch.since)return;
++    var source=launch.source;
++    if(source&&source.requested!==item.url)return;
++    var nativeMatch=window.VIOAndroid&&window.VIOAndroid.archiveMedia?
++      window.VIOAndroid.archiveMedia(video,item.url,event):null;
++    if(nativeMatch!==null){if(!nativeMatch)return;}
++    else if(source&&source.hls){
++      if(!source.active()||source.hls.media!==video||!source.blob||
++         blob()!==source.blob||video.currentSrc!==source.blob)return;
++    }else if(!source||video.currentSrc!==source.href)return;
++    if(event.type==='loadedmetadata'){
++      launch.ready=video.readyState>=1;launch.playing=false;launch.since=event.timeStamp;return;
++    }
++    if(event.type==='error'){
++      launch.ready=launch.playing=false;
++      if(matches(item.archiveChannel,item.programme))saved=null;
++    }else if(event.type==='playing'){
++      launch.playing=launch.ready&&video.readyState>=2&&!video.paused&&!video.error;
++      if(launch.playing)launch.since=event.timeStamp;
++      return;
++    }else{
++      if(!launch.playing||video.error||video.seeking)return;
++      var seconds=Math.floor(item.offset+video.currentTime);
++      if(video.ended||item.programme.start+(seconds+1)*1000>=item.programme.stop){
++        if(matches(item.archiveChannel,item.programme))saved=null;
++      }else if(video.currentTime>0&&valid(item.archiveChannel,item.programme,Date.now())){
++        saved={channel:item.archiveChannel,start:item.programme.start,stop:item.programme.stop,seconds:seconds};
++      }
++    }
++    if(state.archive.label)state.archive.label();
++  }
++  function matches(channel,row){
++    return saved&&saved.channel===channel&&saved.start===row.start&&saved.stop===row.stop;
++  }
++  function date(time){
++    var d=new Date(time);
++    return ('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2);
++  }
++  function render(){
++    var session=state.archive,grid=document.getElementById('archiveGrid');
++    if(!session)return;
++    if(!video){
++      video=document.getElementById('video');
++      ['loadedmetadata','playing','timeupdate','ended','error'].forEach(function(name){video.addEventListener(name,media);});
++    }
++    var channel=session.channel,now=Date.now(),boundary=now-days(channel)*86400000;
++    document.getElementById('archiveHeading').textContent=channel.name;
++    var bar=document.getElementById('archiveDays');
++    if(!bar){
++      bar=document.createElement('div');bar.id='archiveDays';
++      bar.style.cssText='position:absolute;top:88px;left:22px;right:22px;display:flex;text-align:center;font-size:19px';
++      grid.parentNode.insertBefore(bar,grid);grid.style.top='158px';
++    }
++    var rows=session.rows.filter(function(row){return valid(channel,row,now);});
++    bar.textContent='';
++    for(var start=boundary;start<now;start=end){
++      var d=new Date(start),end=Math.min(now,new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime());
++      var cell=document.createElement('div'),segments=[];
++      cell.style.cssText='flex:1;margin:0 2px';
++      cell.textContent=date(start);
++      rows.forEach(function(row){
++        if(row.start>=end||row.stop<=start)return;
++        var a=100*(Math.max(start,row.start)-start)/(end-start),b=100*(Math.min(end,row.stop)-start)/(end-start);
++        segments.push('linear-gradient(to right,transparent '+a+'%,#c9b3ff '+a+'%,#c9b3ff '+b+'%,transparent '+b+'%)');
++      });
++      var line=document.createElement('div');line.style.cssText='height:5px;background-color:#555';
++      line.style.backgroundImage=segments.join(',');cell.appendChild(line);
++      cell.appendChild(document.createTextNode(segments.length?(start===boundary?clock(start):'00:00')+'–'+(end===now?clock(end):'24:00'):'—'));
++      bar.appendChild(cell);
++    }
++    var selected=document.activeElement.archiveRow,restore,labels=[];
++    grid.textContent='';
++    session.label=function(){labels.forEach(function(label){label();});};
++    if(!rows.length){
++      if(!session.loading)saved=null;
++      empty(grid,session.loading?'Загружаем прошедшие передачи…':'Нет доступных записей по телепрограмме');
++      if(selected)focus(document.getElementById('archiveClose'));
++      return;
++    }
++    rows.forEach(function(row){
++      var button=document.createElement('button'),time=document.createElement('span'),title=document.createElement('strong');
++      button.className='archive-row focusable';button.archiveRow=row;
++      if(selected===row)restore=button;
++      time.textContent=date(row.start)+' · '+clock(row.start)+'–'+clock(row.stop);
++      labels.push(function(){
++        var seconds=matches(channel,row)?saved.seconds:0;
++        title.textContent=(seconds?'Продолжить '+Math.floor(seconds/60)+':'+('0'+seconds%60).slice(-2)+' · ':'')+row.title;
++      });
++      button.appendChild(time);button.appendChild(title);
++      button.onclick=function(){
++        if(state.archive!==session||state.view!=='archive'||state.playerItem)return;
++        var at=Date.now(),offset=matches(channel,row)?saved.seconds:0;
++        var url=valid(channel,row,at)&&viewing.archiveUrl(channel,{start:row.start+offset*1000,stop:row.stop},at);
++        if(!url){saved=null;toast('Запись недоступна');render();return;}
++        var item={name:row.title,category:channel.category,channelName:channel.name,rating:channel.rating,
++          adult:viewing.isAdult(channel),provider:channel.provider,url:url,archiveChannel:channel,programme:row,offset:offset};
++        launch={item:item,session:session,since:timestamp()};
++        play(item,'archive');
+       };
+-      list.appendChild(row);
++      grid.appendChild(button);
+     });
+-    grid.appendChild(list);
++    session.label();
++    if(selected)focus(restore||grid.firstElementChild);
+   }
++  return {bind:bind,attached:attached,release:release,reset:reset,change:change,days:days,valid:valid,render:render};
++})(state,viewing,channelAllowed,openPlayer,showToast,renderEmpty,programmeClock,focusControl);
++function renderArchive() {archiveUI.render();}
++
++  var slowTVEnabled = store.getItem('vio.slowTV') === '1';
++  var guideDelay;
++  var slowTVButton = document.getElementById('slowTV');
++  function updateSlowTVButton() {
++    slowTVButton.setAttribute('aria-pressed', String(slowTVEnabled));
++    slowTVButton.textContent = 'Слабый ТВ · ' + (slowTVEnabled ? 'вкл' : 'выкл');
++    if (slowTVEnabled) document.documentElement.setAttribute('data-slow-tv', '1');
++    else document.documentElement.removeAttribute('data-slow-tv');
++  }
++  updateSlowTVButton();
++  slowTVButton.onclick = function () {
++    slowTVEnabled = !slowTVEnabled;
++    store.setItem('vio.slowTV', slowTVEnabled ? '1' : '0');
++    updateSlowTVButton();
++    clearTimeout(guideDelay);
++  };
+   function refreshGuide() {
++    if (!slowTVEnabled) return refreshGuideNow();
++    clearTimeout(guideDelay);
++    var channel = state.currentChannel;
++    if (state.view !== 'tv' || !channel) return;
++    guideDelay = setTimeout(function () {
++      if (state.view === 'tv' && state.currentChannel === channel) refreshGuideNow();
++    }, 650);
++  }
++  function refreshGuideNow() {
+     var source = (state.currentChannel && state.currentChannel.provider) || state.source;
+     var channels = sourceChannels(source), job = state.guides[source];
+     if (!channels.length || (job && job.channels === channels && (job.loading || Date.now() < job.expires))) return;
+@@ -1109,6 +1253,7 @@ window.vioReleaseHistory = [
+   function channelAllowed(channel) { return !viewing.isUkrainian(channel) && (config.adultEnabled || !viewing.isAdult(channel)); }
+   function activateChannel(channel) { if (!channel || !channelAllowed(channel)) return; if (state.previewChannel === channel) openPlayer(channel, 'tv'); else startPreview(channel); }
+   function setVideoSource(video, url, raw) {
++    archiveUI.bind(video,url,url);
+     VIOAndroid.detachStream();
+     var type = raw ? '' : mimeFor(url); video.pause(); video.removeAttribute('src'); while (video.firstChild) video.removeChild(video.firstChild);
+     if (VIOAndroid.attachHls(video, url, type, raw, function () { setVideoSource(video, url, true); })) return;
+@@ -1152,7 +1297,7 @@ window.vioReleaseHistory = [
+     if (!channelAllowed(channel)) return;
+     if (!channel || !channel.url) { switchView('settings'); showToast('Сохраните ключ телеканалов или подключите источник'); return; }
+     resetReconnect();
+-    state.currentChannel = channel; state.previewChannel = channel; state.retryUsed = false;
++    state.currentChannel = archiveUI.change(channel); state.previewChannel = channel; state.retryUsed = false;
+     $('previewPlaceholder').className = 'preview-placeholder';
+     $('previewStatus').textContent = 'Загружаем эфир…';
+     $('playCurrent').textContent = 'На весь экран';
+@@ -1897,7 +2042,7 @@ window.vioReleaseHistory = [
+     video.controls = false;
+     state.playerSource = source;
+     resetReconnect();
+-    state.playerItem = item; state.retryUsed = false; $('playerOverlay').className = 'player-overlay open'; $('playerTitle').textContent = item.name || item.title || 'VIO'; $('playerMeta').textContent = item.category || '';
++    state.playerItem = item; smart.schedule(); state.retryUsed = false; $('playerOverlay').className = 'player-overlay open'; $('playerTitle').textContent = item.name || item.title || 'VIO'; $('playerMeta').textContent = item.category || '';
+     $('nextEpisodeCountdown').hidden = true;
+     state.pendingSeek = item.resumeAt > 0 ? item.resumeAt : null;
+     state.activeSeek = null;
+@@ -2008,11 +2153,16 @@ window.vioReleaseHistory = [
+     rememberWatch(state.watchEnded, true);
+     clearTimeout(state.digitTimer); state.digitBuffer = '';
+     setPlayerLock(false);
+-    $('playerOverlay').className = 'player-overlay'; state.playerItem = null;
++    $('playerOverlay').className = 'player-overlay'; archiveUI.release(); state.playerItem = null; smart.schedule();
+     $('nextEpisodeCountdown').hidden = true;
+     state.playerSource = null;
+     state.activeSeek = null;
+     video.controls = false;
++    if (onlyMode) {
++      clearVideo(); video.className = ''; state.playerReturnFocus = null;
++      onlyShow(onlyList, onlyIndex);
++      return;
++    }
+     if (resume && video.videoWidth > 0 && !video.error) {
+       layoutVideo('preview');
+       state.previewChannel = item;
+@@ -2066,7 +2216,7 @@ window.vioReleaseHistory = [
+   }
+   function changeChannel(delta) {
+     if (!state.playerItem || state.playerSource !== 'tv' || !state.channels.length) return; var index = state.channels.indexOf(state.playerItem); if (index < 0) index = 0;
+-    index = (index + delta + state.channels.length) % state.channels.length; state.currentChannel = state.channels[index]; openPlayer(state.currentChannel, 'tv');
++    index = (index + delta + state.channels.length) % state.channels.length; state.currentChannel = archiveUI.change(state.channels[index]); openPlayer(state.currentChannel, 'tv');
+   }
+   function jumpChannelNumber(digit) {
+     if (state.playerSource !== 'tv') return;
+@@ -2082,7 +2232,7 @@ window.vioReleaseHistory = [
+           filterChannels();
+           renderCategories();
+         }
+-        state.currentChannel = channel; openPlayer(channel, 'tv');
++        state.currentChannel = archiveUI.change(channel); openPlayer(channel, 'tv');
+       }
+       else { $('playerMessage').textContent = 'Канал с таким номером не найден'; setTimeout(function () { $('playerMessage').className = 'player-message'; }, 1400); }
+     }, 1200);
+@@ -2327,6 +2477,7 @@ window.vioReleaseHistory = [
+ 
+   function dismissRelease() {
+     $('releaseBox').hidden = true;
++    if (onlyMode && !$('onlyTV').hidden) { onlyShow(onlyList, onlyIndex); return; }
+     if (returnTo && returnTo.offsetWidth) focusControl(returnTo); else focusViewContent();
+   }
+   function offerRelease(version,manual,notes,installed) {
+@@ -2395,7 +2546,7 @@ window.vioReleaseHistory = [
+     filterChannels();
+     showToast('Порядок каналов сохранён');
+   }
+-  function clearData() { if (!window.confirm('Удалить ключи, сервер и настройки VIO с телевизора?')) return; resetLibrary(); store.removeItem('vio.webos.config'); store.removeItem('vio.webos.tvteamCatalog'); store.removeItem('vio.webos.iedemCatalog'); location.reload(); }
++  function clearData() { if (!window.confirm('Удалить ключи, сервер и настройки VIO с телевизора?')) return; resetLibrary(); store.removeItem(onlyKey); store.removeItem('vio.play.start');store.removeItem('vio.play.profile');store.removeItem('vio.webos.config'), store.removeItem("vio.slowTV"); store.removeItem('vio.play.sofa'); store.removeItem('vio.personal.1.iedem'); store.removeItem('vio.personal.1.tvteam'); store.removeItem('vio.webos.tvteamCatalog'); store.removeItem('vio.webos.iedemCatalog'); location.reload(); }
+ 
+   function visibleFocusables() {
+     var container = state.pinOpen ? $('settingsPin') : (state.favoriteDialog ? $('favoritesDialog') :
+@@ -2561,7 +2712,7 @@ window.vioReleaseHistory = [
+       if (kind === 'preferences') {
+         var controls = Array.prototype.slice.call($('view-preferences').querySelectorAll('.focusable:not(:disabled)'));
+         controls = controls.filter(function (c) { return !c.disabled; }); var at = controls.indexOf(current);
+-        var right = current === $('checkUpdates') || current === $('openGeneral');
++        var right = current === $('checkUpdates') || current === $('onlyStart') || current === $('openGeneral');
+         if (direction === 'right' && !right) focusControl($('checkUpdates'));
+         else if (direction === 'left' && right) focusViewContent();
+         else if (direction === 'up') focusControl(at <= 0 || current === $('checkUpdates') ? activeNav() : controls[at - 1]);
+@@ -2677,7 +2828,71 @@ window.vioReleaseHistory = [
+     if (state.view !== 'tv') switchView('tv'); else confirmExit();
+   }
+ 
++  var onlyKey = 'vio.onlyTV', onlyMode = false, onlyList = 0, onlyIndex = 0;
++  function onlyText(ru, et) { return document.documentElement.lang === 'et' ? et : ru; }
++  function onlyShow(list, index) {
++    var box = $('onlyTV'), available = Object.create(null);
++    var channels = state.iedemChannels.concat(state.tvTeamChannels).filter(channelAllowed);
++    channels.forEach(function (channel) { available[favoriteKey(channel)] = channel; });
++    var last = available[state.recentChannels[0]];
++    var rows = list === 1 ? state.favoriteMembership.map(function (key) { return available[key]; }).filter(Boolean) : channels;
++    onlyList = list;
++    onlyIndex = Math.max(0, Math.min(index, list ? rows.length : 3));
++    box.hidden = false;
++    box.textContent = onlyText('Только ТВ', 'Ainult TV');
++    function add(label, index, action) {
++      var button = document.createElement('button');
++      button.textContent = label;
++      button.onfocus = function () { onlyIndex = index; };
++      button.onclick = function () { onlyIndex = index; action(); };
++      box.appendChild(button);
++      if (index === onlyIndex && $('releaseBox').hidden && !state.pinOpen) button.focus();
++    }
++    function play(channel) {
++      if (!channel || !channel.url || !channelAllowed(channel)) {
++        showToast(onlyText('Канал недоступен', 'Kanal pole saadaval'));
++        return;
++      }
++      box.hidden = true;
++      openPlayer(channel, 'tv');
++    }
++    if (!list) {
++      add(onlyText('Последний канал', 'Viimane kanal') + ' · ' + (last ? last.name : '—'), 0, function () { play(last); });
++      add(onlyText('★ Избранное', '★ Lemmikud'), 1, function () { onlyShow(1, 0); });
++      add(onlyText('Все каналы', 'Kõik kanalid'), 2, function () { onlyShow(2, 0); });
++      add(onlyText('Вернуться в обычный режим', 'Tagasi tavavaatesse'), 3, function () {
++        store.removeItem(onlyKey);
++        onlyMode = false;
++        box.hidden = true;
++        focusViewContent();
++      });
++    } else {
++      var start = Math.floor(Math.min(onlyIndex, Math.max(0, rows.length - 1)) / 5) * 5;
++      box.textContent += rows.length ? ' · ' + (start + 1) + ' / ' + rows.length : onlyText(' · Пусто', ' · Tühi');
++      rows.slice(start, start + 5).forEach(function (channel, offset) {
++        add(channel.name, start + offset, function () { play(channel); });
++      });
++      add(onlyText('Назад', 'Tagasi'), rows.length, function () { onlyShow(0, list); });
++    }
++  }
++  function onlyMove(event, code) {
++    event.preventDefault();
++    var box = $('onlyTV');
++    if (code === 13 && !event.repeat && box.contains(document.activeElement)) document.activeElement.click();
++    else if (code === 461 || code === 27 || code === 8) {
++      if (!event.repeat) { if (onlyList) onlyShow(0, onlyList); else confirmExit(); }
++    } else if (code >= 37 && code <= 40) {
++      var step = onlyList && (code === 37 || code === 39) ? 5 : 1;
++      onlyShow(onlyList, onlyIndex + (code < 39 ? -step : step));
++    }
++  }
+   function bind() {
++    $('onlyStart').onclick = function () {
++      store.setItem(onlyKey, '1');
++      onlyMode = true;
++      stopPreview();
++      onlyShow(0, 0);
++    };
+     $('app').addEventListener('scroll', pinViewport, false);
+     window.addEventListener('scroll', pinViewport, false);
+     $('channelList').addEventListener('scroll', refreshChannelLogos, false);
+@@ -2697,7 +2912,7 @@ window.vioReleaseHistory = [
+     $('playCurrent').onclick = function () { activateChannel(state.currentChannel); };
+     $('saveIedem').onclick = saveIedem; $('saveTvTeam').onclick = saveTvTeam; $('savePortal').onclick = savePortal; $('savePlayback').onclick = savePlayback; $('clearData').onclick = clearData;
+     $('openGeneral').onclick = openSettingsPin;
+-    rootStyles = $('stylesList').innerHTML; showStyles(0);
++    (function(){var l=document.getElementById("stylesList"),w=document.createElement("button");w.className="focusable";w.setAttribute("data-theme","vio-winter");w.textContent=document.documentElement.lang==="et"?"Virmalised 2027":"Северное сияние 2027";l.insertBefore(w,document.getElementById("themeFolder"));l.classList.add("with-aurora")})();rootStyles = $('stylesList').innerHTML; showStyles(0);
+     $('lightMode').onchange = function () {
+       config.light = this.checked;
+       saveConfig();
+@@ -2832,6 +3047,7 @@ window.vioReleaseHistory = [
+         return;
+       }
+       if (state.pinOpen) { handlePinKey(event, code); return; }
++      if (onlyMode && !$('onlyTV').hidden && !state.favoriteDialog) { onlyMove(event, code); return; }
+       if (state.favoriteDialog) {
+         var editing = document.activeElement === $('favoriteGroupName');
+         if (code === 461 || code === 27 || (code === 8 && !editing) || code === 405) { event.preventDefault(); closeFavoriteDialog(); }
+@@ -2911,6 +3127,7 @@ window.vioReleaseHistory = [
+   }
+ 
+   function init() {
++    onlyMode = store.getItem(onlyKey) === '1';
+     bind(); fillSettings(); applyTheme(); clock(); setInterval(clock, 30000); state.portal = parsePortal(config.portal); state.source = config.source;
+     setTimeout(showChanges, 1100);
+     setTimeout(function () { checkUpdates(false); }, 2000);
+@@ -2929,8 +3146,415 @@ window.vioReleaseHistory = [
+     $('sourceIedem').className = 'source-tab focusable' + (state.source === 'iedem' ? ' selected' : ''); $('sourceTvTeam').className = 'source-tab focusable' + (state.source === 'tvteam' ? ' selected' : '');
+     renderEmpty($('moviesGrid'), 'Подключение к медиатеке…'); renderEmpty($('seriesGrid'), 'Подключение к медиатеке…'); renderEmpty($('searchGrid'), $('searchInput').placeholder);
+     if (state.source === 'tvteam') { loadTvTeam(); loadBundledCatalog(); } else if (!loadSharedServer()) loadBundledCatalog();
++    $('onlyStart').textContent = onlyText('Только ТВ', 'Ainult TV');
++    if (onlyMode) onlyShow(0, 0);
+     setTimeout(function () { if (state.view === 'tv' && document.activeElement === document.body) focusViewContent(); }, 250);
+   }
+-  window.VIOWebOSTest = { parsePortal: parsePortal, tvTeamUrl: tvTeamUrl, parseM3u: parseM3u, mimeFor: mimeFor, convertTvTeam: convertTvTeam, convertIedem: convertIedem, b64: b64, unb64: unb64 };
++    function personalTV() {
++    var all = 'Все каналы', prefix = 'vio.personal.1.';
++    function providerId(channel, provider) {
++      var id = provider === 'iedem' && channel.id && !/^vio_\d+$/.test(channel.id) && channel.id;
++      return id ? 'id:' + id : channel.epgId ? 'epg:' + channel.epgId : '';
++    }
++    function normalize(value) {
++      return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
++    }
++    function identity(channel, id) {
++      var name = normalize(channel.name), group = normalize(channel.category), epg = normalize(channel.epgId);
++      if (!name || !id.slice(id.indexOf(':') + 1).trim() ||
++          /(:\/\/|[?&](token|key|auth)=)/i.test([id,name,group,epg].join(' '))) return '';
++      return JSON.stringify([2,id,name,group,epg]);
++    }
++    function load(provider) {
++      try {
++        var saved = JSON.parse(store.getItem(prefix + provider));
++        if (saved && Array.isArray(saved.order) && Array.isArray(saved.hidden)) {
++          return {order:saved.order, hidden:saved.hidden.filter(function (value) {
++            return typeof value === 'string' && value.indexOf('[2,') === 0;
++          })};
++        }
++      } catch (ignore) {}
++      return {order:[],hidden:[]};
++    }
++    function model(provider, preferences) {
++      var channels = sourceChannels(provider), counts = Object.create(null);
++      var groups = [], visibleGroups = Object.create(null), rows = [], visible = [];
++      channels.forEach(function (channel) {
++        var id = providerId(channel,provider);
++        counts[id] = (counts[id] || 0) + 1;
++      });
++      channels.filter(channelAllowed).forEach(function (channel) {
++        var id = providerId(channel,provider), group = channel.category || 'Общие';
++        var key = id && counts[id] === 1 ? identity(channel,id) : '';
++        var hidden = !!key && preferences.hidden.indexOf(key) >= 0;
++        rows.push({channel:channel,key:key,hidden:hidden});
++        if (group !== all && groups.indexOf(group) < 0) groups.push(group);
++        if (!hidden) { visible.push(channel); visibleGroups[group] = true; }
++      });
++      var ordered = [];
++      preferences.order.concat(groups).forEach(function (group) {
++        if (groups.indexOf(group) >= 0 && ordered.indexOf(group) < 0) ordered.push(group);
++      });
++      return {groups:ordered,visibleGroups:visibleGroups,rows:rows,visible:visible};
++    }
++    function apply() {
++      var view = model(state.source,load(state.source));
++      state.allChannels = view.visible;
++      state.categories = [all].concat(view.groups.filter(function (group) { return view.visibleGroups[group]; }));
++      if (state.categories.indexOf(state.category) < 0) state.category = all;
++    }
++    var button = document.createElement('button'), updates = $('checkUpdates');
++    button.id = 'personalOpen'; button.className = 'secondary focusable';
++    button.textContent = 'Группы и скрытие';
++    updates.parentNode.insertBefore(button,updates.nextSibling);
++    button.onclick = function () {
++      var provider = state.source, draft = load(provider), view = model(provider,draft);
++      var dialog = document.createElement('section'), at = 0, mode = 0, moving = false, error = '';
++      dialog.id = 'personalTV'; dialog.setAttribute('role','dialog'); dialog.setAttribute('aria-modal','true');
++      dialog.style.cssText = 'position:fixed;z-index:2147483647;inset:6% 9%;background:#12192b;color:white;padding:3vh 4vw;font:3vh/1.4 sans-serif;box-shadow:0 0 0 200vw rgba(0,0,0,.8)';
++      document.body.appendChild(dialog);
++      function close(save) {
++        if (save) {
++          if (state.source !== provider) { error = 'Источник изменён. Нажмите Назад'; return draw(); }
++          try { store.setItem(prefix + provider,JSON.stringify(draft)); }
++          catch (ignore) { error = 'Ошибка сохранения'; return draw(); }
++          if (!state.favoritesMode) {
++            apply();
++            if (state.previewChannel && state.allChannels.indexOf(state.previewChannel)<0) stopPreview();
++            filterChannels(); renderCategories();
++            if (state.channels.indexOf(state.currentChannel)<0) selectChannel(state.channels[0] || null,false);
++          }
++        }
++        document.body.removeChild(dialog);
++        window.removeEventListener('keydown',handle,true);
++        button.focus();
++      }
++      function items() { return mode ? view.rows : view.groups; }
++      function activate() {
++        if (at === 0) return close(true);
++        if (at === 1) return close(false);
++        if (at === 2) mode = 1-mode;
++        else if (at === 3) { draft = {order:[],hidden:[]}; view = model(provider,draft); }
++        else if (!mode) moving = !moving;
++        else {
++          var row = view.rows[at-4];
++          if (row.key) {
++            row.hidden = !row.hidden;
++            if (row.hidden) draft.hidden.push(row.key);
++            else draft.hidden = draft.hidden.filter(function (key) { return key !== row.key; });
++          }
++        }
++        draw();
++      }
++      function handle(event) {
++        event.preventDefault(); event.stopImmediatePropagation();
++        var key = event.keyCode || event.which;
++        if ([4,8,27,166,461,10009].indexOf(key)>=0 || event.key === 'GoBack') return close(false);
++        if (key === 13 && !event.repeat) return activate();
++        if (!moving && (key === 37 || key === 39)) { mode = key === 39 ? 1 : 0; at = items().length ? 4 : 2; }
++        if (key === 38 || key === 40) {
++          var next = Math.max(moving ? 4 : 0,Math.min(items().length+3,at+(key===38 ? -1 : 1)));
++          if (moving && next !== at) {
++            view.groups.splice(next-4,0,view.groups.splice(at-4,1)[0]);
++            draft.order = view.groups.slice();
++          }
++          at = next;
++        }
++        draw();
++      }
++      function draw() {
++        dialog.textContent = '';
++        var heading = document.createElement('div');
++        heading.textContent = error || (provider === 'iedem' ? 'iEdem' : 'TV.Team') +
++          (mode ? ' · Каналы · OK скрыть или показать' : ' · Группы · OK взять или отпустить') + ' · Назад отменяет';
++        dialog.appendChild(heading);
++        var labels = ['Сохранить','Отменить',mode ? '← Группы' : 'Каналы →','Сбросить порядок и скрытие'];
++        function line(index) {
++          var control = document.createElement('button'), row = items()[index-4];
++          control.textContent = index < 4 ? labels[index] : !mode ? (moving && index===at ? '↕ ' : '') + row :
++            (row.key ? (row.hidden ? 'Скрыт' : 'Виден') : 'Виден · нет уникального ID') +
++            ' · ' + row.channel.number + ' · ' + row.channel.name + ' / ' + row.channel.category;
++          control.style.cssText = 'display:block;width:100%;height:6vh;margin:.5vh 0;text-align:left;font:inherit;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:'+(at===index?'#6841c7':'#243049');
++          control.onclick = function () { if (!moving || at===index) { at=index; activate(); } };
++          dialog.appendChild(control);
++          if (index===at) control.focus();
++        }
++        for (var index=0;index<4;index++) line(index);
++        var start = Math.max(4,Math.min(at-3,items().length-3));
++        for (index=start;index<Math.min(start+7,items().length+4);index++) line(index);
++      }
++      window.addEventListener('keydown',handle,true);
++      draw();
++    };
++    return apply;
++  }
++  var personalApply = personalTV();
++function smartCollections(state, sourceChannels, filter, render, select, order) {
++  var names = ['Спорт сейчас', 'Новости утром', 'Недавно добавленные'];
++  var rules = names.map(function (name) { return {toString:function () { return name; }}; });
++  var expanded = false;
++  var timer;
++  function active() { return !state.favoritesMode && rules.indexOf(state.category) !== -1; }
++  function visible() { return active() && state.view === 'tv' && !state.playerItem && !document.hidden; }
++  function fold(value) { return String(value == null ? '' : value).trim().toLowerCase(); }
++  function time(value) {
++    var text = String(value);
++    if (/^\d{10}$/.test(text)) return +text * 1000;
++    if (/^\d{13}$/.test(text)) return +text;
++    if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(text)) return NaN;
++    var day = new Date(text.slice(0,10)+'T00:00:00Z');
++    return isFinite(+day) && day.toISOString().slice(0,10) === text.slice(0,10) ? Date.parse(text) : NaN;
++  }
++  function rows(list) {
++    var now = Date.now(), hour = new Date(now).getHours(), kind = rules.indexOf(state.category);
++    if (kind === 1 && (hour < 6 || hour >= 12)) return [];
++    var source = state.source, job = state.guides[source], seen = Object.create(null);
++    function live(p) {
++      return p && (!p.provider || p.provider === source) && time(p.start || p.begin) <= now && now < time(p.stop || p.end);
++    }
++    function matches(channel) {
++      if (kind === 2) {
++        var age = now - time(channel.addedAt || channel.added_at);
++        return age >= 0 && age < 604800000;
++      }
++      var current;
++      if (job && job.channels === sourceChannels(source) && job.expires > now) {
++        job.lookups.some(function (get) {
++          return get(channel).some(function (p) { if (!live(p)) return false; current = p; return true; });
++        });
++      }
++      current = current || (live(channel.now) ? channel.now : live(channel.next) ? channel.next : null);
++      if (!current) return false;
++      var type = fold(current.category || current.genre) || fold(current.title).split(/[\s:.,!–—-]/)[0];
++      return (kind === 1 ? /^(новости|news|uudised|вести)$/ : /^(спорт|sport|sports|футбол|хоккей|football|hockey|tennis|теннис)$/).test(type);
++    }
++    return list.filter(function (channel) {
++      if (channel.provider !== source) return false;
++      var id = fold(channel.id);
++      if (!id || /^(tvteam-(qr-)?\d+(-\d+)?|vio_\d+)$/.test(id))
++        id = fold(channel.epgId) || JSON.stringify([fold(channel.name), fold(channel.category)]);
++      if (seen[id] || !matches(channel)) return false;
++      seen[id] = true;
++      return true;
++    });
++  }
++  function tick() {
++    if (!visible()) return;
++    var next = order(rows(state.allChannels));
++    if (next.length !== state.channels.length || next.some(function (c,i) { return c !== state.channels[i]; })) {
++      filter();
++      if (state.channels.indexOf(state.currentChannel) < 0) select(null,false);
++    }
++    schedule();
++  }
++  function schedule() {
++    clearTimeout(timer);
++    if (visible()) timer = setTimeout(tick,10000);
++  }
++  document.addEventListener('visibilitychange',schedule);
++  function categories(box,add) {
++    state.categories.forEach(function (category,index) {
++      add(category);
++      if (index) return;
++      var toggle = document.createElement('button');
++      toggle.className = 'category focusable';
++      toggle.textContent = (expanded ? '− ' : '+ ') + 'Умные коллекции';
++      toggle.setAttribute('aria-expanded',String(expanded));
++      toggle.onclick = function () {
++        expanded = !expanded;
++        if (active()) { state.category = category; filter(); }
++        render();
++        box.children[1].focus();
++      };
++      box.appendChild(toggle);
++      if (expanded) rules.forEach(add);
++    });
++  }
++  function empty() { return active() ? 'Нет подтверждённых данных для коллекции' : 'В этой категории нет каналов'; }
++  return {active:active,rows:rows,categories:categories,schedule:schedule,empty:empty};
++}
++
++var smart=smartCollections(state,sourceChannels,filterChannels,renderCategories,selectChannel,orderChannels);
++
++var vioJourney=(function(state,config,store,openQR,closeQR,team,custom,reloadCatalog,guideUrl,fillSettings,activateSource,switchView){
++  var draft='vio.play.start', profile='vio.play.profile', configKey='vio.webos.config';
++  var step=-1,lang,source,payload,manual,name,waiting=false,pending=false,box,trigger;
++  function id(k){return document.getElementById(k);}
++  function tr(ru,en){return lang==='en'?en:ru;}
++  function active(){return state.view==='settings'&&!state.pinOpen;}
++  function error(ru,en){id('startError').textContent=tr(ru,en);}
++  function leave(saved){
++    step=-1;waiting=false;payload=null;manual=name='';
++    box.hidden=true;box.textContent='';
++    if(saved!==true){try{store.removeItem(draft);}catch(e){}}
++    if(active())trigger.focus();
++  }
++  function go(n){
++    try{store.setItem(draft,JSON.stringify({step:Math.min(n,2),source:source,lang:lang}));}
++    catch(e){error('Не удалось сохранить шаг','Could not save progress');return;}
++    step=n;draw();
++  }
++  function back(){if(step===0)leave();else go(step-1);}
++  function ready(){
++    if(!payload)return false;
++    try{
++      if(source==='tvteam')return team(payload.tvTeam).length>0;
++      return payload.channels?custom(payload.channels).length>0:!config.vioServer&&state.catalogReady&&state.iedemChannels.length>0;
++    }catch(e){return false;}
++  }
++  function finish(){
++    if(!active()||step!==4)return;
++    if(!name.trim()||name.trim().length>32){error('Введите от 1 до 32 символов','Use 1–32 characters');return;}
++    if(!ready()){go(3);return;}
++    var undo=[],next={},rows,guide;
++    function write(key,value){
++      var previous=store.getItem(key);
++      undo.push(function(){if(previous===null)store.removeItem(key);else store.setItem(key,previous);});
++      if(value===null)store.removeItem(key);else store.setItem(key,value);
++      if(store.getItem(key)!==value)throw Error();
++    }
++    try{
++      Object.keys(config).forEach(function(key){next[key]=config[key];});
++      next.source=source;
++      if(source==='iedem'){
++        next.key=payload.key;
++        if(typeof payload.server==='string'&&/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(payload.server))next.streamServer=payload.server;
++        if(payload.channels)write('vio.webos.iedemCatalog',JSON.stringify(custom(payload.channels)));
++      }else{
++        next.tvTeamAccess=payload.tvTeam.url;
++        rows=team(payload.tvTeam);
++        write('vio.webos.tvteamCatalog',JSON.stringify(rows));
++        guide=guideUrl(payload.tvTeam.guideUrl);
++        if(guide)write('vio.webos.tvGuideUrl',guide);
++      }
++      write(configKey,JSON.stringify(next));
++      write(profile,JSON.stringify({name:name.trim(),lang:lang}));
++      write(draft,null);
++    }catch(e){
++      while(undo.length){try{undo.pop()();}catch(ignored){}}
++      error('Не удалось сохранить настройки. Повторите.','Could not save settings. Retry.');
++      id('startFinish').focus();return;
++    }
++    Object.keys(next).forEach(function(key){config[key]=next[key];});
++    if(rows)state.tvTeamChannels=rows;else state.iedemChannels=[];
++    if(guide)state.tvGuideUrl=guide;
++    leave(true);fillSettings();switchView('tv',false);activateSource(source);
++    id(source==='iedem'?'sourceIedem':'sourceTvTeam').focus();
++  }
++  function node(tag,text,key){
++    var el=document.createElement(tag);el.textContent=text;
++    if(key)el.id='start'+key;
++    box.appendChild(el);return el;
++  }
++  function button(text,key,fn){var el=node('button',text,key);el.className='secondary focusable';el.onclick=fn;return el;}
++  function field(password){
++    var el=node('input','','Field');el.type=password?'password':'text';el.autocomplete='off';
++    el.value=password?manual:name;el.setAttribute('aria-label',password?'iEdem':tr('Имя профиля','Profile name'));
++    el.oninput=function(){if(password)manual=el.value;else name=el.value;};return el;
++  }
++  function pick(s){if(source!==s){manual='';payload=null;}source=s;go(2);}
++  function validKey(k){return typeof k==='string'&&/^[A-Za-z0-9_-]{8,256}$/.test(k);}
++  function draw(){
++    box.hidden=false;box.textContent='';
++    node('h1',tr(['Язык','Источник','Телефон / QR','Проверка каталога','Локальный профиль'],['Language','Source','Phone / QR','Catalog check','Local profile'])[step]);
++    var first;
++    if(step===0){
++      first=button('Русский','Ru',function(){lang='ru';go(1);});
++      var en=button('English','En',function(){lang='en';go(1);});if(lang==='en')first=en;
++      button(tr('Обычный QR','Standard QR'),'Legacy',function(){leave();openQR();});
++    }else if(step===1){
++      first=button('iEdem','I',function(){pick('iedem');});
++      var tv=button('TV.Team','T',function(){pick('tvteam');});if(source==='tvteam')first=tv;
++    }else if(step===2){
++      first=button(tr('Открыть QR','Open QR'),'QR',function(){waiting=true;box.hidden=true;id('qrOverlay').setAttribute('data-start','');openQR();});
++      if(payload)button(tr('Продолжить','Continue'),'Resume',function(){go(3);});
++      if(source==='iedem'){
++        field(true);button(tr('Проверить ключ','Check key'),'Manual',function(){
++          if(!validKey(manual)){error('Проверьте ключ','Check your key');return;}
++          payload={key:manual};go(3);
++        });
++      }
++    }else if(step===3){
++      first=button(tr('Проверить каталог','Check catalog'),'Check',function(){
++        if(ready()){go(4);return;}
++        error('Каталог недоступен. Повторите или вернитесь к QR.','Catalog unavailable. Retry or return to QR.');
++        if(source==='iedem'&&!config.vioServer&&payload&&!payload.channels)reloadCatalog();
++      });
++    }else{
++      first=field(false);button(tr('Сохранить и открыть','Save and open'),'Finish',finish);
++    }
++    node('p','','Error').setAttribute('role','alert');
++    if(step)button(tr('Назад','Back'),'Back',back);
++    button(tr('Отмена','Cancel'),'Cancel',leave);first.focus();
++  }
++  function start(){
++    if(!active())return;
++    var d={},p={};
++    try{d=JSON.parse(store.getItem(draft))||{};p=JSON.parse(store.getItem(profile))||{};}catch(e){}
++    lang=(d.lang||p.lang)==='en'?'en':'ru';
++    source=/^(iedem|tvteam)$/.test(d.source)?d.source:'';
++    name=typeof p.name==='string'?p.name:'';manual='';payload=null;
++    step=d.step===2&&source?2:d.step===1?1:0;draw();
++  }
++  function boot(){
++    trigger=id('openQrSetup');trigger.onclick=start;trigger.textContent='Мастер · QR';
++    box=document.createElement('section');box.id='vioStart';box.hidden=true;
++    box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
++    document.body.appendChild(box);
++    var style=document.createElement('style');
++    style.textContent='#vioStart{position:fixed;inset:0;z-index:20000;padding:18vh 14vw;background:#142441;color:white;font-size:3vh;overflow:auto}#vioStart[hidden]{display:none}#vioStart button,#vioStart input{margin:1vh;padding:1vh;font-size:2.8vh}#vioStart :focus{outline:4px solid #79dfed}#startError{color:#ffb6af}#startEntry{position:fixed;bottom:4vh;right:4vw;z-index:30}#qrOverlay[data-start],#qrOverlay[data-start] .qr-panel{padding:4vh}#qrOverlay[data-start] .qr-copy{overflow:auto}#qrOverlay[data-start] .qr-copy h1{font-size:4vh;margin:2vh 0}#qrOverlay[data-start] ol{font-size:2.6vh}#qrOverlay[data-start] .computer-link{display:none}';
++    document.head.appendChild(style);
++    var qr=id('qrOverlay');
++    new MutationObserver(function(){
++      if(!qr.classList.contains('open')){
++        qr.removeAttribute('data-start');
++        if(waiting){waiting=false;if(active())draw();else leave();}
++      }
++    }).observe(qr,{attributes:true,attributeFilter:['class']});
++    new MutationObserver(function(){
++      if(active()&&pending){pending=false;start();}
++      else if(step>=0&&!active()){if(waiting)closeQR();leave();}
++    }).observe(id('view-settings'),{attributes:true,attributeFilter:['class']});
++    new MutationObserver(function(){if(!state.pinOpen&&!active())pending=false;}).observe(id('settingsPin'),{attributes:true,attributeFilter:['class']});
++    var entry;
++    if(!onlyMode && (store.getItem(draft)||!config.key&&!config.tvTeamAccess&&!config.vioServer&&!config.portal)){
++      entry=document.createElement('button');entry.id='startEntry';entry.className='primary focusable';
++      entry.textContent='VIO Play · Настроить / Set up';document.body.appendChild(entry);
++      entry.onclick=function(){pending=true;id('openGeneral').click();entry.remove();};entry.focus();
++      document.addEventListener('mousedown',function(e){if(entry.parentNode&&e.target!==entry)entry.remove();},true);
++    }
++    window.addEventListener('keydown',function(e){
++      var k=e.keyCode;
++      if(entry&&entry.parentNode&&document.activeElement===entry){
++        if(k===13){e.preventDefault();e.stopImmediatePropagation();entry.click();return;}
++        entry.remove();id('sourceIedem').focus();
++      }
++      if(step<0||waiting||!active())return;
++      e.stopImmediatePropagation();
++      var input=e.target.tagName==='INPUT',controls=box.querySelectorAll('button,input');
++      if(k===27||k===461||k===10009||k===4||k===8&&!input){e.preventDefault();back();}
++      else if(k===13){e.preventDefault();if(input)id(step===4?'startFinish':'startManual').click();else if(box.contains(e.target))e.target.click();}
++      else if(k===9||k===38||k===40||!input&&(k===37||k===39)){
++        e.preventDefault();
++        var index=Array.prototype.indexOf.call(controls,e.target),direction=e.shiftKey||k===38||k===37?-1:1;
++        controls[(index+controls.length+direction)%controls.length].focus();
++      }
++    },true);
++  }
++  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(boot,0);});else setTimeout(boot,0);
++  return function(data){
++    if(!waiting)return false;
++    waiting=false;closeQR();
++    if(!active()){leave();return true;}
++    draw();
++    if(!data||data.kind!=='vio-setup'||data.v!==1||
++      (source==='iedem'?!validKey(data.key):!data.tvTeam||typeof data.tvTeam.url!=='string'||!/^(https:\/\/[^\s]+|[A-Za-z0-9_-]{8,128})$/.test(data.tvTeam.url)||!Array.isArray(data.tvTeam.channels))){
++      error('Неверные данные. Создайте новый код.','Invalid data. Generate another code.');return true;
++    }
++    payload=data;go(3);return true;
++  };
++}
++)(state,config,store,openQrSetup,closeQrSetup,convertTvTeam,convertIedem,loadBundledCatalog,guideUrl,fillSettings,activateSource,switchView);
++window.VIOWebOSTest = { parsePortal: parsePortal, tvTeamUrl: tvTeamUrl, parseM3u: parseM3u, mimeFor: mimeFor, convertTvTeam: convertTvTeam, convertIedem: convertIedem, b64: b64, unb64: unb64 };
+   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+ }());
