@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('sax.js', 'pako_inflate.es5.min.js', 'guide-parser.js');
+importScripts('sax.js', 'pako_inflate.es5.min.js', 'guide-parser.js?v=msx1455');
 
 self.onmessage = function (event) {
   var job = event.data;

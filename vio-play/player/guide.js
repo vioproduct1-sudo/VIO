@@ -23,7 +23,7 @@
           if (pastHours && window.Worker) {
             var worker;
             try {
-              worker = new Worker('guide-worker.js');
+              worker = new Worker('guide-worker.js?v=msx1455');
               worker.onmessage = function (event) { worker.terminate(); finish(event.data); };
               worker.onerror = function () {
                 worker.terminate();

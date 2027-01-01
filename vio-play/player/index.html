@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>VIO PLAY</title>
-  <link rel="stylesheet" href="styles.css?v=sidebar54">
+  <link rel="stylesheet" href="styles.css?v=msx1455">
 </head>
 <body>
   <div id="msxStage">
@@ -139,7 +139,7 @@
 
     <main id="view-preferences" class="view">
       <section class="wide-panel settings-wrap">
-        <div class="section-title"><h1>Настройки</h1><span class="version">MSX · VIO PLAY 1.4.54</span></div>
+        <div class="section-title"><h1>Настройки</h1><span class="version">MSX · VIO PLAY 1.4.55</span></div>
         <div class="preferences-layout">
           <div class="settings-card">
             <h2>Оформление</h2>
@@ -158,6 +158,7 @@
             <h2>Общие настройки</h2>
             <p>Подписки, медиатека, воспроизведение и доступ к каналам 18+</p>
             <button id="openGeneral" class="secondary focusable">Открыть по PIN</button>
+            <button id="onlyStart" class="secondary focusable">Только ТВ</button>
           </div>
         </div>
       </section>
@@ -205,6 +206,7 @@
 
   <div id="sideClock" class="side-clock" aria-label="Время" hidden></div>
   <video id="video" playsinline></video>
+  <section id="onlyTV" role="dialog" aria-modal="true" hidden></section>
   <div id="playerOverlay" class="player-overlay" tabindex="-1">
     <div id="playerHud" class="player-hud">
       <div><span id="playerLive" class="live-badge"><span></span> В ЭФИРЕ</span><h2 id="playerTitle">VIO</h2><p id="playerMeta"></p><p id="playerDescription" class="player-description" hidden></p><p id="playerTime"></p><div id="playbackTrack" hidden><span></span></div><p id="playerHelp"></p></div>
@@ -256,12 +258,12 @@
 #releaseBox button {margin:20px;min-width:220px}</style><div id="releaseBox" role="dialog" aria-modal="true" hidden><section class="settings-card"><h2 id="releaseTitle"></h2><p id="releaseText"></p><div id="releaseQR"></div><button id="releaseYes" class="primary focusable">Обновить</button> <button id="releaseNo" class="secondary focusable">Отмена</button></section></div><script src="qrcode.js"></script>
   <script src="sax.js"></script>
   <script src="pako_inflate.es5.min.js"></script>
-  <script src="guide-parser.js"></script>
+  <script src="guide-parser.js?v=msx1455"></script>
   <script src="viewing.js?v=iedem50"></script>
   <script src="favorite-lists.js"></script>
-  <script src="guide.js"></script>
+  <script src="guide.js?v=msx1455"></script>
   <script src="voice.js"></script>
   <script src="../../vendor/hls.min.js"></script>
-  <script src="app.js?v=sidebar54"></script>
+  <script src="app.js?v=msx1455"></script>
 </body>
 </html>
